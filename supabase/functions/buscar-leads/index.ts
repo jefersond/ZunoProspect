@@ -590,6 +590,33 @@ serve(async (req) => {
       fallbackNiches: [],
     };
 
+    // Finalize internal searches even when there are no candidates. A storage
+    // failure is not a legitimate empty search and must not be reported as success.
+    async function finishNoLeads(reason: NoLeadsReason) {
+      const internal = isZunoInternalProspectingFocus(body.foco);
+      const persistenceFailed = internal && diagnostics.discarded.insertError > 0;
+      if (internal) {
+        await upsertSearchLog(supabaseAdmin, {
+          search_run_id: searchRunId,
+          user_id: user.id,
+          ...searchContextForCatch,
+          returned_quantity: 0,
+          status: persistenceFailed ? "error" : "success",
+          ...(persistenceFailed ? { error_message: "SDR_LEAD_PERSISTENCE_FAILED" } : {}),
+          diagnostics,
+          duration_ms: Date.now() - startedAt,
+          completed_at: new Date().toISOString(),
+        });
+      }
+      const payload = buildNoLeadsPayload(reason, diagnostics, { searchRunId });
+      return new Response(JSON.stringify(persistenceFailed
+        ? { ...payload, success: false, error: "SDR_LEAD_PERSISTENCE_FAILED" }
+        : payload), {
+        status: persistenceFailed ? 503 : 200,
+        headers: { ...corsHeaders, "Content-Type": "application/json" },
+      });
+    }
+
     logStep(searchRunId, "Payload recebido", {
       cidade: body.cidade,
       estado: body.estado,
@@ -1049,13 +1076,7 @@ serve(async (req) => {
 
         if (allResults.length === 0) {
           const noLeadsReason: NoLeadsReason = diagnostics.rawResultsTotal === 0 ? "google_zero" : "all_duplicates";
-          return new Response(
-            JSON.stringify(buildNoLeadsPayload(noLeadsReason, diagnostics, { searchRunId })),
-            {
-              status: 200,
-              headers: { ...corsHeaders, "Content-Type": "application/json" },
-            }
-          );
+          return await finishNoLeads(noLeadsReason);
         }
       } else {
         // NICHO ÚNICO: Busca com multi-rodada
@@ -1123,13 +1144,7 @@ serve(async (req) => {
 
         if (allVariationResults.length === 0) {
           const noLeadsReason: NoLeadsReason = diagnostics.rawResultsTotal === 0 ? "google_zero" : "all_duplicates";
-          return new Response(
-            JSON.stringify(buildNoLeadsPayload(noLeadsReason, diagnostics, { searchRunId })),
-            {
-              status: 200,
-              headers: { ...corsHeaders, "Content-Type": "application/json" },
-            }
-          );
+          return await finishNoLeads(noLeadsReason);
         }
       }
     }
@@ -1146,13 +1161,7 @@ serve(async (req) => {
       console.log(`Leads apos filtro: ${leads.length} (removidos: ${originalLeadsCount - leads.length})`);
 
       if (leads.length === 0) {
-        return new Response(
-          JSON.stringify(buildNoLeadsPayload("all_duplicates", diagnostics, { searchRunId })),
-          {
-            status: 200,
-            headers: { ...corsHeaders, "Content-Type": "application/json" },
-          }
-        );
+        return await finishNoLeads("all_duplicates");
       }
     } else {
       diagnostics.afterDuplicateFilterTotal = leads.length;
@@ -1482,7 +1491,7 @@ serve(async (req) => {
             p_search_run_id: searchRunId,
           });
 
-          if (insertError) {
+          if (insertError || (isZunoInternalProspectingFocus(body.foco) && (rpcResult?.success !== true || !rpcResult?.id))) {
             diagnostics.discarded.insertError++;
             console.error("Erro ao inserir lead:", insertError);
             return null;
@@ -1536,13 +1545,7 @@ serve(async (req) => {
     const leadsDetails = leadsWithAnalysis.map(item => item.leadResult);
 
     if (leads.length > 0 && leadsDetails.length === 0) {
-      return new Response(
-        JSON.stringify(buildNoLeadsPayload("filtered_out", diagnostics, { searchRunId })),
-        {
-          status: 200,
-          headers: { ...corsHeaders, "Content-Type": "application/json" },
-        }
-      );
+      return await finishNoLeads("filtered_out");
     }
 
     if (leadsDetails.length > 0) {

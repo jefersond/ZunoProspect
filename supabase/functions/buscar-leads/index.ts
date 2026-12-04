@@ -592,14 +592,19 @@ serve(async (req) => {
 
     // Finalize internal searches even when there are no candidates. A storage
     // failure is not a legitimate empty search and must not be reported as success.
-    async function finishNoLeads(reason: NoLeadsReason) {
+    const finishNoLeads = async (reason: NoLeadsReason) => {
       const internal = isZunoInternalProspectingFocus(body.foco);
       const persistenceFailed = internal && diagnostics.discarded.insertError > 0;
       if (internal) {
         await upsertSearchLog(supabaseAdmin, {
           search_run_id: searchRunId,
           user_id: user.id,
-          ...searchContextForCatch,
+          city: normalizedCidade,
+          state: normalizedEstado,
+          country: normalizedPais,
+          niche: body.nicho,
+          focus: body.foco,
+          requested_quantity: requestedQuantity,
           returned_quantity: 0,
           status: persistenceFailed ? "error" : "success",
           ...(persistenceFailed ? { error_message: "SDR_LEAD_PERSISTENCE_FAILED" } : {}),
@@ -615,7 +620,7 @@ serve(async (req) => {
         status: persistenceFailed ? 503 : 200,
         headers: { ...corsHeaders, "Content-Type": "application/json" },
       });
-    }
+    };
 
     logStep(searchRunId, "Payload recebido", {
       cidade: body.cidade,

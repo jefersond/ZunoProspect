@@ -1,18 +1,20 @@
-import { serve } from "https://deno.land/std@0.190.0/http/server.ts";
 import { createClient } from "npm:@supabase/supabase-js@2";
 import Stripe from "npm:stripe@^14.20.0";
 import {
   emitZanotelliProductEvent,
   emitZanotelliRevenueEvent,
+  readZanotelliBridgeConfig,
   type ZanotelliProductEventName,
 } from "../_shared/zanotelli-inbound-bridge.ts";
 import {
   buildInvoicePaidIdempotencyKey,
+  confirmedStripeInvoice,
   computeUsageForPeriodTransition,
   extractSubscriptionIdFromInvoice,
   extractSubscriptionPeriod,
   isPeriodRegression,
   releaseStripeIdempotencyClaim,
+  STRIPE_INVOICE_REVENUE_VERSION,
   tryAcquireStripeIdempotencyClaim,
 } from "../_shared/billing/stripe-renewal-sync.ts";
 const TRIAL_POLICY_VERSION = "4d_2026_09";
@@ -30,6 +32,7 @@ if (isLocalDockerSupabase) {
   if (!stripeSecretKey) stripeSecretKey = "sk_test_mock_rc1_homologation_key";
 }
 
+const stripeMode = /^(?:sk|rk)_(live|test)_/.exec(stripeSecretKey)?.[1];
 const stripe = new Stripe(stripeSecretKey, {
   apiVersion: "2023-10-16",
 });
@@ -112,35 +115,40 @@ function isAddonMetadata(metadata?: Stripe.Metadata | null) {
   return metadata?.type === "addon" && metadata?.addon_id === "us_prospecting" && Boolean(metadata?.user_id);
 }
 
-async function relayPaidRevenueToZanotelli(params: {
-  stripeEventId: string;
+async function relayPaidRevenueToZanotelli(supabaseAdmin: ReturnType<typeof createClient>, params: {
+  invoice: Stripe.Invoice;
+  livemode: boolean;
   email: string | null | undefined;
   planId: string;
-  amountPaidCents: number | null | undefined;
-  currency: string | null | undefined;
 }) {
+  // An isolated Stripe test must never enqueue production CRM revenue.
+  if (!params.livemode) return;
+  const config = readZanotelliBridgeConfig();
+  if (!config.enabled) return;
+  const invoice = confirmedStripeInvoice(params.invoice);
   const email = String(params.email || "").trim().toLowerCase();
-  const amountPaidCents = Number(params.amountPaidCents || 0);
-  if (!email || !email.includes("@") || amountPaidCents <= 0) return;
+  if (!invoice || !email.includes("@")) return;
 
-  try {
-    const result = await emitZanotelliRevenueEvent({
-      eventId: params.stripeEventId,
-      email,
-      planId: params.planId,
-      amount: amountPaidCents / 100,
-      currency: String(params.currency || "BRL").toUpperCase(),
-    });
-    console.log("[stripe-webhook] Zanotelli revenue relay", {
-      attempted: result.attempted,
-      accepted: result.accepted,
-      status: result.status,
-      safeCode: result.safeCode,
-    });
-  } catch {
-    // Revenue analytics/attribution can never block Stripe billing processing.
-    console.warn("[stripe-webhook] Zanotelli revenue relay unavailable");
+  const { data: lock, error } = await supabaseAdmin.from("payment_events")
+    .select("status,event_data")
+    .eq("provider", "stripe")
+    .eq("provider_event_id", buildInvoicePaidIdempotencyKey(params.invoice.id))
+    .maybeSingle();
+  if (error) throw error;
+  if (lock && lock.event_data?.revenue_reference_version !== STRIPE_INVOICE_REVENUE_VERSION) {
+    // An old invoice handler may already have attributed revenue using its evt_ key.
+    if (lock.status === "paid") return;
+    throw new Error("STRIPE_LEGACY_INVOICE_AWAITING_RECONCILIATION");
   }
+
+  const receipt = await emitZanotelliRevenueEvent({
+    eventId: invoice.reference,
+    email,
+    planId: params.planId,
+    amount: invoice.amount,
+    currency: invoice.currency,
+  }, config);
+  if (!receipt.accepted) throw new Error(`STRIPE_CRM_REVENUE_NOT_ACKNOWLEDGED:${receipt.safeCode}`);
 }
 
 // Resolvedor de plano inteligente baseado em Price ID / Valor (ETAPA EXTRA - 3 e 8)
@@ -473,13 +481,14 @@ async function activateUserPlan(
   }
 
   // Obter estado existente para preservar uso no mesmo ciclo e resetar apenas na virada de ciclo pago
-  const { data: existingSub } = await supabaseAdmin
+  const { data: existingSub, error: existingSubError } = await supabaseAdmin
     .from("user_subscriptions")
     .select(
       "leads_used_this_month, ai_used_this_month, current_period_start, current_period_end, subscription_status, stripe_subscription_id, stripe_price_id, last_payment_succeeded_at, last_payment_failed_at, latest_invoice_id, hosted_invoice_url"
     )
     .eq("user_id", params.userId)
     .maybeSingle();
+  if (existingSubError) throw existingSubError;
 
   const now = new Date();
   let periodStart = params.currentPeriodStart || now.toISOString();
@@ -590,7 +599,7 @@ async function activateUserPlan(
     .eq("id", params.userId);
 
   if (profileError) {
-    console.warn("[activateUserPlan] Erro ao atualizar tabela profiles:", profileError);
+    throw profileError;
   }
 
   // Trigger do bonus de indicação (referral)
@@ -894,6 +903,7 @@ async function logAppEvent(
 }
 
 function scheduleProductBridge(input: Parameters<typeof emitZanotelliProductEvent>[0]) {
+  if (stripeMode !== "live") return;
   const promise = emitZanotelliProductEvent(input).catch(() => undefined);
   const runtime = (globalThis as unknown as {
     EdgeRuntime?: { waitUntil?: (promise: Promise<unknown>) => void };
@@ -1005,17 +1015,20 @@ async function checkDuplicateTrialStartedEvent(
   }
 }
 
+async function requireCompletedStripeClaim(supabaseAdmin: ReturnType<typeof createClient>, reference: string) {
+  const { data, error } = await supabaseAdmin.from("payment_events").select("status")
+    .eq("provider", "stripe").eq("provider_event_id", reference).maybeSingle();
+  if (error) throw error;
+  if (!data || data.status === "processing") throw new Error("STRIPE_EVENT_PROCESSING_RETRY");
+}
+
 async function logPaymentEvent(
   supabaseAdmin: ReturnType<typeof createClient>,
   values: Record<string, unknown>,
 ) {
-  try {
-    await supabaseAdmin
-      .from("payment_events")
-      .upsert(values, { onConflict: "provider,provider_event_id" });
-  } catch (eventError) {
-    console.warn("[stripe-webhook] Falha ao registrar payment_event", eventError);
-  }
+  const { error } = await supabaseAdmin.from("payment_events")
+    .upsert(values, { onConflict: "provider,provider_event_id" });
+  if (error) throw error;
 }
 
 async function rewardReferralForPaidPlan(
@@ -1071,7 +1084,7 @@ async function updateAddonFromSubscription(
   return true;
 }
 
-serve(async (req) => {
+Deno.serve(async (req) => {
   if (req.method === "OPTIONS") {
     return new Response(null, { status: 204, headers: corsHeaders });
   }
@@ -1127,6 +1140,13 @@ serve(async (req) => {
     });
   }
 
+  if (!stripeMode || event.livemode !== (stripeMode === "live")) {
+    return new Response(JSON.stringify({ error: "Stripe event mode mismatch" }), {
+      status: 400,
+      headers: { ...corsHeaders, "Content-Type": "application/json" },
+    });
+  }
+
   const supabaseAdmin = createClient(
     Deno.env.get("SUPABASE_URL") ?? "",
     Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "",
@@ -1157,6 +1177,7 @@ serve(async (req) => {
     });
 
     if (eventClaim.duplicate) {
+      await requireCompletedStripeClaim(supabaseAdmin, event.id);
       console.log(`[stripe-webhook] Evento Stripe duplicado/concorrente ignorado com segurança: ${event.id}`);
       return new Response(JSON.stringify({ received: true, duplicate: true }), {
         headers: { ...corsHeaders, "Content-Type": "application/json" },
@@ -1164,12 +1185,12 @@ serve(async (req) => {
     }
     if (eventClaim.acquired) {
       acquiredEventClaim = true;
-    } else if (eventClaim.errorMessage) {
-      console.warn(`[stripe-webhook] Aviso ao adquirir claim de idempotência para ${event.id}:`, eventClaim.errorMessage);
+    } else {
+      throw new Error("STRIPE_EVENT_CLAIM_UNAVAILABLE");
     }
 
     // 1. checkout.session.completed
-    if (event.type === "checkout.session.completed") {
+    if (event.type === "checkout.session.completed" || event.type === "checkout.session.async_payment_succeeded") {
       const session = event.data.object as Stripe.Checkout.Session;
       const metadata = session.metadata;
       const conversionPath = conversionPathFromMetadata(metadata);
@@ -1239,7 +1260,7 @@ serve(async (req) => {
         }, email || session.customer_details?.email || session.customer_email);
       } else {
         if (isAddonMetadata(metadata)) {
-          await upsertAddon(supabaseAdmin, {
+          if (session.payment_status === "paid") await upsertAddon(supabaseAdmin, {
             userId: eventUserId,
             addonId: metadata.addon_id,
             status: "active",
@@ -1284,6 +1305,16 @@ serve(async (req) => {
               canceledAt,
               paymentStatus: session.payment_status === "paid" ? "paid" : undefined,
             });
+          }
+
+          const checkoutInvoiceId = stripeId(session.invoice);
+          if (event.livemode && session.payment_status === "paid" && stripeSubscriptionId && checkoutInvoiceId
+            && readZanotelliBridgeConfig().enabled) {
+            const invoice = await stripe.invoices.retrieve(checkoutInvoiceId);
+            if (extractSubscriptionIdFromInvoice(invoice as unknown as Record<string, unknown>) !== stripeSubscriptionId) {
+              throw new Error("STRIPE_CHECKOUT_INVOICE_SUBSCRIPTION_MISMATCH");
+            }
+            await relayPaidRevenueToZanotelli(supabaseAdmin, { invoice, livemode: event.livemode, email, planId: finalPlanId });
           }
           
           if (canActivateFromCheckout) await logAppEvent(supabaseAdmin, eventUserId, "Payment_Plan_Activated", {
@@ -1684,11 +1715,14 @@ serve(async (req) => {
       const invoice = event.data.object as Stripe.Invoice;
       const subscriptionId = extractSubscriptionIdFromInvoice(invoice as unknown as Record<string, unknown>);
       const isFailed = event.type === "invoice.payment_failed";
+      if (!isFailed && (invoice.status !== "paid" || invoice.paid === false)) {
+        throw new Error("STRIPE_INVOICE_PAYMENT_UNCONFIRMED");
+      }
       eventStatus = isFailed ? "failed" : "paid";
       stripeCustomerId = stripeId(invoice.customer);
       stripeSubscriptionId = subscriptionId;
       stripeCheckoutSessionId = stripeId(invoice.charge) || null;
-      amount = invoice.amount_paid || invoice.amount_due || null;
+      amount = isFailed ? (invoice.amount_due ?? null) : (invoice.amount_paid ?? null);
       currency = invoice.currency || null;
 
       // Idempotência concorrente por fatura paga: garante que invoice.paid e invoice.payment_succeeded
@@ -1704,12 +1738,14 @@ serve(async (req) => {
           currency,
           eventData: {
             invoice_id: invoice.id,
+            revenue_reference_version: STRIPE_INVOICE_REVENUE_VERSION,
             source_event_id: event.id,
             source_event_type: event.type,
           },
         });
 
         if (invoiceClaim.duplicate) {
+          await requireCompletedStripeClaim(supabaseAdmin, invoiceLockKey);
           console.log(`[stripe-webhook] Fatura ${invoice.id} já processada ou em processamento por outro evento (${event.type} / ${event.id}). Ignorando duplicidade financeira.`);
           await logPaymentEvent(supabaseAdmin, {
             user_id: null,
@@ -1732,8 +1768,8 @@ serve(async (req) => {
 
         if (invoiceClaim.acquired) {
           acquiredInvoiceLockKey = invoiceLockKey;
-        } else if (invoiceClaim.errorMessage) {
-          console.warn(`[stripe-webhook] Aviso ao adquirir lock da fatura ${invoice.id}:`, invoiceClaim.errorMessage);
+        } else {
+          throw new Error("STRIPE_INVOICE_CLAIM_UNAVAILABLE");
         }
       }
 
@@ -1985,12 +2021,11 @@ serve(async (req) => {
                 });
               }
 
-              await relayPaidRevenueToZanotelli({
-                stripeEventId: event.id,
+              await relayPaidRevenueToZanotelli(supabaseAdmin, {
+                invoice,
+                livemode: event.livemode,
                 email: email || invoice.customer_email,
                 planId: finalPlanId,
-                amountPaidCents: invoice.amount_paid || amount || 0,
-                currency: currency || invoice.currency || "brl",
               });
 
               // REGISTRAR COMPRA SE NÃO TIVER SIDO REGISTRADA ANTES (GARANTE IDEMPOTÊNCIA)
@@ -2028,22 +2063,6 @@ serve(async (req) => {
       }
     }
 
-    // Registra/finaliza o evento de pagamento no banco com restrição UNIQUE de provider_event_id para idempotência
-    await logPaymentEvent(supabaseAdmin, {
-      user_id: eventUserId,
-      event_type: event.type,
-      provider: "stripe",
-      provider_event_id: event.id,
-      stripe_customer_id: stripeCustomerId,
-      stripe_subscription_id: stripeSubscriptionId,
-      stripe_checkout_session_id: stripeCheckoutSessionId,
-      plan_name: eventPlanName,
-      amount,
-      currency,
-      status: eventStatus,
-      event_data: event.data.object as Record<string, unknown>,
-    });
-
     if (acquiredInvoiceLockKey) {
       await logPaymentEvent(supabaseAdmin, {
         user_id: eventUserId,
@@ -2060,9 +2079,26 @@ serve(async (req) => {
         event_data: {
           source_event_id: event.id,
           source_event_type: event.type,
+          revenue_reference_version: STRIPE_INVOICE_REVENUE_VERSION,
         },
       });
     }
+
+    // Registra/finaliza o evento de pagamento no banco com restrição UNIQUE de provider_event_id para idempotência
+    await logPaymentEvent(supabaseAdmin, {
+      user_id: eventUserId,
+      event_type: event.type,
+      provider: "stripe",
+      provider_event_id: event.id,
+      stripe_customer_id: stripeCustomerId,
+      stripe_subscription_id: stripeSubscriptionId,
+      stripe_checkout_session_id: stripeCheckoutSessionId,
+      plan_name: eventPlanName,
+      amount,
+      currency,
+      status: eventStatus,
+      event_data: event.data.object as Record<string, unknown>,
+    });
   } catch (error: any) {
     if (acquiredInvoiceLockKey) {
       await releaseStripeIdempotencyClaim(supabaseAdmin as any, acquiredInvoiceLockKey);

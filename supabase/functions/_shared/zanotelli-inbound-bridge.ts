@@ -219,27 +219,29 @@ export async function emitZanotelliRevenueEvent(
     })
 
     const responseText = (await response.text()).slice(0, MAX_RESPONSE_BYTES)
-    let receiverStatus = ''
+    let receipt: { status?: unknown; processing_status?: unknown; revenue_status?: unknown } | null = null
     try {
-      const parsed = JSON.parse(responseText) as { status?: unknown }
-      receiverStatus = typeof parsed.status === 'string' ? parsed.status : ''
+      receipt = JSON.parse(responseText)
     } catch {
-      receiverStatus = ''
+      // Legacy receivers can acknowledge with an empty body.
     }
-
-    const accepted = response.status === 202 || response.status === 409
+    const completedInvoice = response.status === 202 && receipt?.status === 'accepted'
+      && receipt.processing_status === 'processed' && ['attributed', 'unattributed'].includes(String(receipt.revenue_status))
+    const duplicate = response.status === 409 && receipt?.status === 'duplicate'
+    const accepted = eventId.startsWith('stripe-invoice:')
+      ? completedInvoice || duplicate
+      : response.status === 202 || response.status === 409
     return {
       attempted: true,
       accepted,
       status: response.status,
-      safeCode: accepted ? (receiverStatus || (response.status === 409 ? 'duplicate' : 'accepted')) : `http_${response.status}`,
+      safeCode: completedInvoice ? String(receipt?.revenue_status)
+        : accepted ? (response.status === 409 ? 'duplicate' : 'accepted') : `http_${response.status}`,
     }
   } catch {
     return { attempted: true, accepted: false, status: null, safeCode: 'network_error' }
   }
 }
-
-
 
 export type ZanotelliProductEventName =
   | 'card_added'

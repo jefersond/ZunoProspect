@@ -76,6 +76,22 @@ export function buildInvoicePaidIdempotencyKey(invoiceId: string): string {
   return `invoice_paid:${normalized}`;
 }
 
+export const STRIPE_INVOICE_REVENUE_VERSION = "invoice_v1";
+
+export function confirmedStripeInvoice(invoice: {
+  id?: string | null;
+  status?: string | null;
+  paid?: boolean;
+  amount_paid?: number | null;
+  currency?: string | null;
+}) {
+  const { id, status, paid, amount_paid: cents, currency } = invoice;
+  if (!id || !/^in_[A-Za-z0-9]{1,100}$/.test(id) || status !== "paid" || paid === false
+    || typeof cents !== "number" || !Number.isSafeInteger(cents) || cents <= 0
+    || !currency || !/^[A-Za-z]{3}$/.test(currency)) return null;
+  return { reference: `stripe-invoice:${id}`, amount: cents / 100, currency: currency.toUpperCase() };
+}
+
 /**
  * Atomically acquires an idempotency claim in public.payment_events using
  * the UNIQUE index on (provider, provider_event_id).

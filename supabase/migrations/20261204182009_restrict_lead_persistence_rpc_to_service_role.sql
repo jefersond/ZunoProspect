@@ -1,0 +1,3 @@
+-- Only trusted server code persists provider results with delegated user ID and encryption key.
+REVOKE EXECUTE ON FUNCTION public.set_encryption_key_and_insert_lead(text,text,text,jsonb,text,text,text,text,boolean,boolean,boolean,text,numeric,numeric,text,text,boolean,integer,numeric,integer,uuid,text,text,boolean,text,uuid) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.set_encryption_key_and_insert_lead(text,text,text,jsonb,text,text,text,text,boolean,boolean,boolean,text,numeric,numeric,text,text,boolean,integer,numeric,integer,uuid,text,text,boolean,text,uuid) TO service_role;

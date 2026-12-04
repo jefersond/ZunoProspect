@@ -2,7 +2,7 @@ import { createHmac } from "node:crypto";
 import { deepStrictEqual, strictEqual } from "node:assert";
 
 Deno.test("signed test-mode checkout activates once after confirmation and can retry a failed profile update", async () => {
-  const signingFixture = "whsec_fixture_only_never_registered";
+  const signingFixture = "whsec_test_fixture_only_never_registered";
   const env = {
     STRIPE_SECRET_KEY: "sk_test_fixture_only_never_registered",
     STRIPE_WEBHOOK_SECRET: signingFixture,

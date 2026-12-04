@@ -1260,14 +1260,15 @@ Deno.serve(async (req) => {
         }, email || session.customer_details?.email || session.customer_email);
       } else {
         if (isAddonMetadata(metadata)) {
-          if (session.payment_status === "paid") await upsertAddon(supabaseAdmin, {
-            userId: eventUserId,
-            addonId: metadata.addon_id,
-            status: "active",
-            stripeCustomerId,
-            stripeSubscriptionId,
-          });
-          console.log(`[stripe-webhook] Add-on ${metadata.addon_id} ativado via checkout.session.completed para o usuário ${eventUserId}`);
+          if (session.payment_status === "paid") {
+            await upsertAddon(supabaseAdmin, {
+              userId: eventUserId,
+              addonId: metadata.addon_id,
+              status: "active",
+              stripeCustomerId,
+              stripeSubscriptionId,
+            });
+          }
         } else {
           await logAppEvent(supabaseAdmin, eventUserId, "checkout_completed", {
             stripe_event_id: event.id,

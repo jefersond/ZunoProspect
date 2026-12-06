@@ -48,3 +48,32 @@ end;
 $$;
 revoke all on function public.record_landing_whatsapp_contact(text, text, text, text, text) from public, anon, authenticated;
 grant execute on function public.record_landing_whatsapp_contact(text, text, text, text, text) to service_role;
+
+-- The existing Zuno admin role can consult the queue and record withdrawal.
+grant select on public.landing_whatsapp_contact_requests to authenticated;
+create policy "Zuno admin can read landing WhatsApp requests"
+  on public.landing_whatsapp_contact_requests for select to authenticated
+  using ((select public.has_role((select auth.uid()), 'admin'::public.app_role)));
+
+grant update(withdrawn_at, contact_pending) on public.landing_whatsapp_contact_requests to authenticated;
+create policy "Zuno admin can withdraw a pending contact request"
+  on public.landing_whatsapp_contact_requests for update to authenticated
+  using (contact_pending and withdrawn_at is null
+    and (select public.has_role((select auth.uid()), 'admin'::public.app_role)))
+  with check (not contact_pending and withdrawn_at is not null
+    and (select public.has_role((select auth.uid()), 'admin'::public.app_role)));
+
+create function public.stamp_landing_contact_withdrawal() returns trigger
+language plpgsql set search_path = ''
+as $$
+begin
+  if old.withdrawn_at is null and new.withdrawn_at is not null then
+    new.withdrawn_at := pg_catalog.clock_timestamp();
+  end if;
+  return new;
+end;
+$$;
+revoke all on function public.stamp_landing_contact_withdrawal() from public, anon, authenticated;
+create trigger stamp_landing_contact_withdrawal
+before update of withdrawn_at on public.landing_whatsapp_contact_requests
+for each row execute function public.stamp_landing_contact_withdrawal();

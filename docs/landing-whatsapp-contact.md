@@ -2,7 +2,7 @@
 
 - O visitante pode fechar, continuar navegando ou iniciar uma conversa no WhatsApp oficial. Para enviar o formulário, informa nome, e-mail, WhatsApp e marca a autorização; não está ingressando em campanha nem autorizando marketing por e-mail.
 - A função grava o texto e a versão do consentimento junto com horário do banco e origem, sem instalar pixel adicional, chamar agentes ou enviar uma mensagem. Um número digitado não prova titularidade. Não habilitar WhatsApp outbound a partir destas linhas.
-- A tabela e a RPC não dão acesso a visitantes. Em operação, limitar acesso aos responsáveis; tratar retirada de autorização marcando withdrawn_at e encerrando contact_pending, e apagar pedidos antigos pela política de retenção definida antes da liberação. A lista não é exportada nem sincronizada automaticamente.
+- A tabela e a RPC não dão acesso a visitantes. O administrador existente vê os pedidos em /admin/funil e pode registrar retirada, com horário carimbado pelo banco. Definir e executar a política de retenção antes da liberação. A lista não é exportada nem sincronizada automaticamente.
 - Liberação em duas etapas: validar migração e função em ambiente de teste com identidades sintéticas; manter LANDING_CONTACT_INTAKE_ENABLED desativado por padrão. Só habilitar o pop-up VITE_LANDING_CONTACT_POPUP_ENABLED quando o endpoint estiver validado, com a origem exata autorizada, e o time tiver acesso operacional e processo de retenção/retirada definidos. Não configurar wildcard nem rodar teste com contato real.
 - Verificar no preview em desktop e celular: fechamento, navegação livre, autorização inicialmente desmarcada, erro de validação, retorno de sucesso apenas após salvar e botão WhatsApp com final 7246.
 

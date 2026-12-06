@@ -16,6 +16,7 @@ import { AntesDepoisSection } from "@/components/landing/AntesDepoisSection";
 import { ComoFuncionaSection } from "@/components/landing/ComoFuncionaSection";
 import { ParaQuemSection } from "@/components/landing/ParaQuemSection";
 import { StickyCtaBar } from "@/components/landing/StickyCtaBar";
+import { LandingWhatsAppContact } from "@/components/landing/LandingWhatsAppContact";
 
 const PrecosSection = lazy(() => import("@/components/landing/PrecosSection").then((m) => ({
   default: m.PrecosSection,
@@ -113,6 +114,7 @@ export default function LandingProspeccaoIA() {
         <HeroSection />
       </div>
 
+      <LandingWhatsAppContact />
       <ProductProofSection />
       <SocialProofSection items={[]} />
       <AntesDepoisSection />

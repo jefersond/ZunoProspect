@@ -10,3 +10,19 @@ A prévia do branch feat/landing-whatsapp-contact usa simulação local na inter
 
 ## Instalação fechada em produção
 A versão 20261206152544 foi registrada pelo Supabase ao aplicar a migração. O arquivo do PR usa a mesma versão e o mesmo SQL para não repetir a migração. A função implantada inicialmente mantém trava de instalação e JWT obrigatório, rejeitando pedidos antes de ler o conteúdo. A página pública e os disparos permanecem inalterados. Não remover a trava nem alterar os sinalizadores sem aprovação de publicação.
+
+### Limite por origem
+
+A versão de lançamento depende da função SQL `record_landing_contact_guarded`.
+Ela mantém o teto global de 100 pedidos em 24 horas, trata reenvios por telefone
+ou e-mail como duplicata e aceita até seis pedidos novos por rede a cada hora
+UTC. O endereço de rede não é gravado: somente um identificador HMAC do IPv4
+ou prefixo IPv6 /64 fica em uma tabela privada de contadores, com remoção dos
+baldes antigos ao gravar um novo pedido. O formulário não autentica a posse de
+um telefone nem autoriza campanhas, e o limite não elimina spam distribuído.
+
+O endpoint usa apenas o cabeçalho de origem fornecido pelo ingresso gerenciado
+do Supabase. Antes de habilitar, valide que o gateway efetivamente o fornece
+e não repassa um valor escolhido pelo cliente, com a função ainda fechada
+para visitantes. Se faltar um endereço válido, o endpoint recusa o pedido.
+Não publique sem o ensaio hospedado e mantenha o WhatsApp manual visível.

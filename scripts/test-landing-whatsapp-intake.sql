@@ -28,12 +28,46 @@ begin
 end;
 $test$;
 
+do $test$
+declare
+  consent text := 'Autorizo a Zuno Propect a me chamar no WhatsApp para responder a este pedido. Posso pedir para parar a qualquer momento.';
+  version text := 'landing-whatsapp-contact-v1';
+  observed text;
+begin
+  for i in 1..7 loop
+    observed := public.record_landing_contact_guarded(
+      'Teste local de limite', 'zuno-rate-' || i || '@example.invalid',
+      '+55279990000' || lpad(i::text,2,'0'), version, consent, repeat('a',64));
+    if observed is distinct from (case when i <= 6 then 'accepted' else 'limit' end) then
+      raise exception 'Unexpected result in rate guard: %', observed;
+    end if;
+  end loop;
+  if public.record_landing_contact_guarded('Teste de duplicata','zuno-rate-1@example.invalid',
+       '+5527999000008', version, consent, repeat('a',64)) is distinct from 'accepted' then
+    raise exception 'Duplicate request should not be charged toward the cap';
+  end if;
+  if public.record_landing_contact_guarded('Teste de outra origem','zuno-rate-7@example.invalid',
+       '+5527999000007', version, consent, repeat('b',64)) is distinct from 'accepted' then
+    raise exception 'An independent source should be unaffected';
+  end if;
+  if public.record_landing_contact_guarded('Teste sem origem','zuno-rate-9@example.invalid',
+       '+5527999000009', version, consent, 'missing') is distinct from 'invalid' then
+    raise exception 'Missing network digest must fail closed';
+  end if;
+  if (select count(*) from public.landing_whatsapp_contact_requests where email like 'zuno-rate-%@example.invalid') <> 7 then
+    raise exception 'Rate and dedupe guard recorded an unexpected number of rows';
+  end if;
+end;
+$test$;
+
 reset role;
 set local role anon;
 do $test$
 begin
   if has_table_privilege('public.landing_whatsapp_contact_requests','select')
-     or has_function_privilege('public.record_landing_whatsapp_contact(text,text,text,text,text)','execute') then
+     or has_function_privilege('public.record_landing_whatsapp_contact(text,text,text,text,text)','execute')
+     or has_function_privilege('public.record_landing_contact_guarded(text,text,text,text,text,text)','execute')
+     or has_table_privilege('public.landing_contact_rate_guard','select') then
     raise exception 'Anonymous visitors must not have direct access';
   end if;
 end;

@@ -1,9 +1,25 @@
+import ipaddr from "npm:ipaddr.js@2.2.0";
 import { createClient } from "npm:@supabase/supabase-js@2.83.0";
 import { LANDING_CONTACT_CONSENT, LANDING_CONTACT_CONSENT_VERSION, parseLandingContact } from "../_shared/landing-whatsapp-contact.ts";
 
 const defaultOrigins = ["https://www.zunopropect.com.br", "https://zunopropect.com.br"];
 const allowedOrigins = new Set((Deno.env.get("LANDING_CONTACT_ALLOWED_ORIGINS") || defaultOrigins.join(",")).split(",").map((value) => value.trim()).filter(Boolean));
 const MAX_BODY_BYTES = 4096;
+
+async function sourceDigest(req: Request, key: string): Promise<string | null> {
+  // Only the managed Supabase hostname is used. Never trust X-Forwarded-For or
+  // a caller-provided fallback when the Cloudflare ingress address is missing.
+  const raw = req.headers.get("cf-connecting-ip");
+  if (!raw || !/^[0-9a-f:.]{3,45}$/i.test(raw) || !ipaddr.isValid(raw)) return null;
+  const ip = ipaddr.process(raw);
+  const network = ip.kind() === "ipv6" ? ip.toByteArray().slice(0, 8).join(":") : ip.toString();
+  const encoder = new TextEncoder();
+  const signingKey = await crypto.subtle.importKey(
+    "raw", encoder.encode(key), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]
+  );
+  const digest = await crypto.subtle.sign("HMAC", signingKey, encoder.encode("zuno-landing-intake-source-v1/" + network));
+  return Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, "0")).join("");
+}
 
 async function readLimitedJson(req: Request) {
   const reader = req.body?.getReader();
@@ -50,8 +66,11 @@ Deno.serve(async (req: Request) => {
   const url = Deno.env.get("SUPABASE_URL");
   const key = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
   if (!url || !key) return json({ ok: false }, 503);
+  const source = await sourceDigest(req, key);
+  if (!source) return json({ ok: false }, 503);
   const db = createClient(url, key, { auth: { persistSession: false } });
-  const { data, error } = await db.rpc("record_landing_whatsapp_contact", {
+  const { data, error } = await db.rpc("record_landing_contact_guarded", {
+    p_source_digest: source,
     p_name: contact.name, p_email: contact.email, p_whatsapp: contact.whatsapp,
     p_consent_version: LANDING_CONTACT_CONSENT_VERSION, p_consent_text: LANDING_CONTACT_CONSENT,
   });

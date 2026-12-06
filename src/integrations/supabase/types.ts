@@ -680,6 +680,12 @@ export type Database = {
         }
         Relationships: []
       }
+      landing_whatsapp_contact_requests: {
+        Row: { id: string; name: string; email: string; whatsapp: string; consent_version: string; consent_text: string; source: string; consented_at: string; contact_pending: boolean; withdrawn_at: string | null }
+        Insert: { id?: string; name: string; email: string; whatsapp: string; consent_version: string; consent_text: string; source?: string; consented_at?: string; contact_pending?: boolean; withdrawn_at?: string | null }
+        Update: { contact_pending?: boolean; withdrawn_at?: string | null }
+        Relationships: []
+      }
       leads_campanhas: {
         Row: {
           campanha_id: string
@@ -1173,57 +1179,7 @@ export type Database = {
         Returns: boolean
       }
       check_leads_count_inconsistencies: {
-        Args: never
-        Returns: {
-          actual_leads_count: number
-          billing_period_end: string
-          billing_period_start: string
-          difference: number
-          leads_used_this_month: number
-          user_email: string
-          user_id: string
-        }[]
-      }
-      check_leads_rate_limit: {
-        Args: {
-          p_max_requests?: number
-          p_user_id: string
-          p_window_minutes?: number
-        }
-        Returns: Json
-      }
-      cleanup_expired_email_logs: { Args: never; Returns: number }
-      decrypt_email_log_audited: {
-        Args: {
-          p_accessor_user_id: string
-          p_encryption_key: string
-          p_log_id: string
-          p_reason_code: string
-        }
-        Returns: string
-      }
-      decrypt_sensitive: { Args: { encrypted_data: string }; Returns: string }
-      encrypt_sensitive: { Args: { plain_text: string }; Returns: string }
-      fix_leads_count_inconsistencies: {
-        Args: never
-        Returns: {
-          actual_leads_count: number
-          old_leads_used: number
-          user_email: string
-          user_id: string
-          was_corrected: boolean
-        }[]
-      }
-      generate_email_fingerprint: {
-        Args: { email: string; pepper: string }
-        Returns: string
-      }
-      generate_safe_email_mask: { Args: { email: string }; Returns: string }
-      get_lead_decrypted_by_id: {
-        Args: { p_lead_id: string; p_user_id?: string }
-        Returns: {
-          ai_analise_gerada_em: string
-          cidade: string
+        Args…397 tokens truncated…ng
           cnae_principal: string
           cnpj: string
           cnpj_email: string

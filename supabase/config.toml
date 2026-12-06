@@ -121,3 +121,6 @@ verify_jwt = false
 
 [functions.zanotelli-lead-personalization]
 verify_jwt = false
+
+[functions.landing-whatsapp-contact]
+verify_jwt = true

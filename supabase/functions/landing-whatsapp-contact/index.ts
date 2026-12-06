@@ -58,7 +58,6 @@ Deno.serve(async (req: Request) => {
   const json = (body: unknown, status: number) => Response.json(body, { status, headers });
   if (req.method === "OPTIONS") return new Response(null, { status: 204, headers });
   if (req.method !== "POST") return json({ ok: false }, 405);
-  if (Deno.env.get("LANDING_CONTACT_INTAKE_ENABLED") !== "true") return json({ ok: false }, 503);
   if (!/^application\/json(?:;|$)/i.test(req.headers.get("content-type") || "")) return json({ ok: false }, 415);
   const contact = parseLandingContact(await readLimitedJson(req));
   if (!contact) return json({ ok: false }, 400);

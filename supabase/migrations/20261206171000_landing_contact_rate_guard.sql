@@ -9,6 +9,16 @@ alter table public.landing_contact_rate_guard enable row level security;
 revoke all on public.landing_contact_rate_guard from public, anon, authenticated;
 grant select, insert, update, delete on public.landing_contact_rate_guard to service_role;
 
+-- Both UI and database must explicitly opt in. A fresh deployment is closed.
+create table public.landing_contact_intake_switch (
+  singleton boolean primary key default true check(singleton),
+  enabled boolean not null default false
+);
+alter table public.landing_contact_intake_switch enable row level security;
+revoke all on public.landing_contact_intake_switch from public, anon, authenticated;
+grant select on public.landing_contact_intake_switch to service_role;
+insert into public.landing_contact_intake_switch(enabled) values (false);
+
 create function public.record_landing_contact_guarded(
   p_name text, p_email text, p_whatsapp text, p_consent_version text,
   p_consent_text text, p_source_digest text
@@ -26,6 +36,9 @@ begin
   end if;
   -- Same lock as the underlying intake RPC: dedupe and both caps are atomic.
   perform pg_catalog.pg_advisory_xact_lock(90431620261206);
+  if not exists (select 1 from public.landing_contact_intake_switch where singleton and enabled) then
+    return 'disabled';
+  end if;
   v_hour := pg_catalog.date_trunc('hour', pg_catalog.clock_timestamp(), 'UTC');
   if exists (
     select 1 from public.landing_whatsapp_contact_requests

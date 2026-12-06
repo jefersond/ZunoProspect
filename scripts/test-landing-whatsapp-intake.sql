@@ -29,6 +29,19 @@ end;
 $test$;
 
 do $test$
+begin
+  if public.record_landing_contact_guarded('Teste desligado','zuno-off@example.invalid',
+       '+5527999000040','landing-whatsapp-contact-v1',
+       'Autorizo a Zuno Propect a me chamar no WhatsApp para responder a este pedido. Posso pedir para parar a qualquer momento.',repeat('a',64)) is distinct from 'disabled' then
+    raise exception 'A fresh install must keep intake off';
+  end if;
+end;
+$test$;
+reset role;
+update public.landing_contact_intake_switch set enabled=true where singleton;
+set local role service_role;
+
+do $test$
 declare
   consent text := 'Autorizo a Zuno Propect a me chamar no WhatsApp para responder a este pedido. Posso pedir para parar a qualquer momento.';
   version text := 'landing-whatsapp-contact-v1';

@@ -26,3 +26,9 @@ do Supabase. Antes de habilitar, valide que o gateway efetivamente o fornece
 e não repassa um valor escolhido pelo cliente, com a função ainda fechada
 para visitantes. Se faltar um endereço válido, o endpoint recusa o pedido.
 Não publique sem o ensaio hospedado e mantenha o WhatsApp manual visível.
+
+A captura nova permanece desligada por padrão na tabela privada
+`landing_contact_intake_switch`, mesmo se o código já estiver instalado.
+Após a validação, habilite exclusivamente a linha única e a flag da interface;
+para suspender novas entradas, desligue primeiro a linha do banco. Não há
+necessidade de alterar configurações de checkout ou envio.

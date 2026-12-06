@@ -7,3 +7,6 @@
 - Verificar no preview em desktop e celular: fechamento, navegação livre, autorização inicialmente desmarcada, erro de validação, retorno de sucesso apenas após salvar e botão WhatsApp com final 7246.
 
 A prévia do branch feat/landing-whatsapp-contact usa simulação local na interface. Ela deixa testar os controles com dados fictícios sem invocar o endpoint nem salvar dados. Não é a homologação do endpoint. O build da branch principal nunca entra nesse modo automaticamente.
+
+## Instalação fechada em produção
+A versão 20261206152544 foi registrada pelo Supabase ao aplicar a migração. O arquivo do PR usa a mesma versão e o mesmo SQL para não repetir a migração. A função implantada inicialmente mantém trava de instalação e JWT obrigatório, rejeitando pedidos antes de ler o conteúdo. A página pública e os disparos permanecem inalterados. Não remover a trava nem alterar os sinalizadores sem aprovação de publicação.

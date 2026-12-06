@@ -41,7 +41,11 @@ export function LandingWhatsAppContact() {
       consent, website: form.get("website"),
     };
     if (!parseLandingContact(input)) {
-      setError("Confira seus dados e marque a autorização para enviar o pedido.");
+      const digits = String(input.whatsapp ?? "").replace(/\D/g, "");
+      const localDigits = digits.length > 11 && digits.startsWith("55") ? digits.slice(2) : digits;
+      setError(localDigits.length !== 11 || localDigits[2] !== "9"
+        ? "WhatsApp: informe o DDD e os 9 dígitos do celular. Ex.: (27) 99900-1234."
+        : "Confira o nome, o e-mail e a autorização para enviar o pedido.");
       return;
     }
     if (isDemo) {
@@ -83,7 +87,7 @@ export function LandingWhatsAppContact() {
           <form onSubmit={submit} className="space-y-3">
             <div><Label htmlFor="zuno-contact-name">Nome</Label><Input id="zuno-contact-name" name="name" autoComplete="name" minLength={2} maxLength={100} required /></div>
             <div><Label htmlFor="zuno-contact-email">E-mail</Label><Input id="zuno-contact-email" name="email" type="email" autoComplete="email" maxLength={254} required /></div>
-            <div><Label htmlFor="zuno-contact-whatsapp">WhatsApp com DDD</Label><Input id="zuno-contact-whatsapp" name="whatsapp" type="tel" autoComplete="tel" maxLength={28} required /></div>
+            <div><Label htmlFor="zuno-contact-whatsapp">WhatsApp com DDD</Label><Input id="zuno-contact-whatsapp" name="whatsapp" type="tel" autoComplete="tel" placeholder="(27) 99900-1234" aria-describedby="zuno-contact-whatsapp-help" maxLength={28} required onChange={() => setError("")} /><p id="zuno-contact-whatsapp-help" className="mt-1 text-xs text-muted-foreground">Use o DDD + 9 dígitos do celular.</p></div>
             <div hidden><label>Website<input name="website" tabIndex={-1} autoComplete="off" /></label></div>
             <label className="flex gap-2 text-sm leading-snug">
               <input type="checkbox" className="mt-0.5" required checked={consent} onChange={(event) => setConsent(event.target.checked)} />

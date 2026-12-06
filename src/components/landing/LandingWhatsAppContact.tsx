@@ -10,9 +10,11 @@ import { LANDING_CONTACT_CONSENT, parseLandingContact } from "../../../supabase/
 declare const __ZUNO_LANDING_CONTACT_DEMO__: boolean;
 
 const seenKey = "zuno-landing-contact-v1-seen";
+const AUTO_OPEN_DELAY_MS = 3000;
 
 export function LandingWhatsAppContact() {
   const [open, setOpen] = useState(false);
+  const [portalContainer, setPortalContainer] = useState<HTMLDivElement | null>(null);
   const [saved, setSaved] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -24,9 +26,12 @@ export function LandingWhatsAppContact() {
     if (!enabled) return;
     try { if (sessionStorage.getItem(seenKey)) return; } catch { return; }
     const timer = window.setTimeout(() => {
-      try { sessionStorage.setItem(seenKey, "1"); } catch { /* storage can be blocked */ }
+      try {
+        if (sessionStorage.getItem(seenKey)) return;
+        sessionStorage.setItem(seenKey, "1");
+      } catch { /* storage can be blocked */ }
       setOpen(true);
-    }, 9000);
+    }, AUTO_OPEN_DELAY_MS);
     return () => window.clearTimeout(timer);
   }, [enabled]);
 
@@ -72,12 +77,12 @@ export function LandingWhatsAppContact() {
       try { sessionStorage.setItem(seenKey, "1"); } catch { /* storage can be blocked */ }
       setOpen(value);
     }}>
-      <div className="mx-auto flex max-w-6xl justify-center px-4 pb-6">
+      <div ref={setPortalContainer} className="mx-auto flex max-w-6xl justify-center px-4 pb-6">
         <DialogTrigger asChild>
           <Button type="button" variant="outline">Quero conhecer a Zuno</Button>
         </DialogTrigger>
       </div>
-      <DialogContent className="max-h-[90dvh] w-[calc(100%-2rem)] max-w-md overflow-y-auto">
+      <DialogContent portalContainer={portalContainer} className="max-h-[90dvh] w-[calc(100%-2rem)] max-w-md overflow-y-auto text-foreground">
         <DialogHeader>
           <DialogTitle>Quer conhecer a Zuno?</DialogTitle>
           <DialogDescription>Deixe seus dados para pedir contato. Você pode fechar e continuar no site.</DialogDescription>

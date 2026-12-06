@@ -23,6 +23,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { useAuth } from "@/hooks/useAuth";
+import { LandingContactRequests } from "@/components/admin/LandingContactRequests";
 
 const stages = [
   {
@@ -196,6 +197,8 @@ export default function AdminFunnel() {
             </div>
           </div>
         </section>
+
+        {isAdmin && import.meta.env.VITE_LANDING_CONTACT_POPUP_ENABLED === "true" && <LandingContactRequests />}
 
         <section>
           <div className="mb-4">

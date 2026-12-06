@@ -1,7 +1,7 @@
 import { createHmac } from "node:crypto";
 import { deepStrictEqual, strictEqual } from "node:assert";
 
-Deno.test("signed test-mode checkout activates once after confirmation and can retry a failed profile update", async () => {
+Deno.test("signed checkout and renewal fixtures retry safely and deduplicate paid invoices", async () => {
   const signingFixture = "whsec_test_fixture_only_never_registered";
   const env = {
     STRIPE_SECRET_KEY: "sk_test_fixture_only_never_registered",
@@ -31,6 +31,15 @@ Deno.test("signed test-mode checkout activates once after confirmation and can r
   globalThis.fetch = async (input, init) => {
     const request = new Request(input, init);
     const url = new URL(request.url);
+    if (request.method === "GET" && url.origin === "https://api.stripe.com" && url.pathname === "/v1/subscriptions/sub_renewalFixture") {
+      return Response.json({
+        id: "sub_renewalFixture", object: "subscription", customer: "cus_renewalFixture",
+        status: "active", cancel_at_period_end: false,
+        current_period_start: 1796529600, current_period_end: 1799208000,
+        metadata: { user_id: "00000000-0000-4000-8000-000000000001", user_email: "fixture@example.invalid", plan_id: "pro", billing_cycle: "monthly" },
+        items: { data: [{ price: { id: "price_renewalFixture" } }] },
+      });
+    }
     if (url.hostname !== "isolated-db.invalid") {
       unexpectedUrls.push(url.hostname);
       return Response.json({ error: "external network disabled" }, { status: 500 });
@@ -63,25 +72,23 @@ Deno.test("signed test-mode checkout activates once after confirmation and can r
 
   try {
     await import("../functions/stripe-webhook/index.ts");
-    const deliver = async (id: string, type: string, paymentStatus: string, livemode = false) => {
-      const payload = JSON.stringify({
-        id, type, livemode,
-        data: { object: {
-          id: "cs_fixtureTest", payment_status: paymentStatus, status: "complete", currency: "brl",
-          amount_total: 9750,
-          metadata: {
-            user_id: "00000000-0000-4000-8000-000000000001", user_email: "fixture@example.invalid",
-            plan_id: "pro", conversion_path: "direct_purchase",
-          },
-        } },
-      });
+    const signedEvent = (id: string, type: string, object: Record<string, unknown>, livemode = false) => {
       const timestamp = Math.floor(Date.now() / 1000);
+      const payload = JSON.stringify({ id, type, livemode, created: timestamp, data: { object } });
       const digest = createHmac("sha256", signingFixture).update(`${timestamp}.${payload}`).digest("hex");
-      const signature = `t=${timestamp},v1=${digest}`;
       return handler!(new Request("https://local.invalid/webhook", {
-        method: "POST", body: payload, headers: { "stripe-signature": signature },
+        method: "POST", body: payload, headers: { "stripe-signature": `t=${timestamp},v1=${digest}` },
       }), {} as Deno.ServeHandlerInfo);
     };
+    const deliver = (id: string, type: string, paymentStatus: string, livemode = false) =>
+      signedEvent(id, type, {
+        id: "cs_fixtureTest", payment_status: paymentStatus, status: "complete", currency: "brl",
+        amount_total: 9750,
+        metadata: {
+          user_id: "00000000-0000-4000-8000-000000000001", user_email: "fixture@example.invalid",
+          plan_id: "pro", conversion_path: "direct_purchase",
+        },
+      }, livemode);
     strictEqual((await deliver("evt_wrongmode", "checkout.session.completed", "paid", true)).status, 400);
     strictEqual((await deliver("evt_pending", "checkout.session.completed", "unpaid")).status, 200);
     strictEqual(activeSubscriptionWrites.length, 0);
@@ -93,6 +100,22 @@ Deno.test("signed test-mode checkout activates once after confirmation and can r
     strictEqual((await confirm()).status, 200);
     strictEqual(activeSubscriptionWrites.length, 2);
     strictEqual(profileWrites.length, 1);
+    const invoice = {
+      id: "in_renewalFixture", object: "invoice", billing_reason: "subscription_cycle",
+      customer: "cus_renewalFixture", customer_email: "fixture@example.invalid",
+      parent: { type: "subscription_details", subscription_details: { subscription: "sub_renewalFixture" } },
+      currency: "brl", status: "paid", amount_paid: 9700, amount_due: 9700,
+      period_start: 1796529600, period_end: 1799208000,
+    };
+    const beforeRenewal = activeSubscriptionWrites.length;
+    strictEqual((await signedEvent("evt_open_invoice", "invoice.paid", { ...invoice, status: "open", amount_paid: 0 })).status, 500);
+    strictEqual(activeSubscriptionWrites.length, beforeRenewal);
+    strictEqual((await signedEvent("evt_cycle_paid", "invoice.paid", invoice)).status, 200);
+    strictEqual(activeSubscriptionWrites.length, beforeRenewal + 1);
+    strictEqual((await signedEvent("evt_cycle_succeeded", "invoice.payment_succeeded", invoice)).status, 200);
+    strictEqual((await signedEvent("evt_cycle_paid", "invoice.paid", invoice)).status, 200);
+    strictEqual(activeSubscriptionWrites.length, beforeRenewal + 1);
+    strictEqual([...paymentEvents.values()].filter((value) => value.event_type === "invoice.paid.lock" && value.status === "paid").length, 1);
     deepStrictEqual(unexpectedUrls, []);
   } finally {
     Deno.serve = originalServe;

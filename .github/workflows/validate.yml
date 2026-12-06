@@ -76,6 +76,12 @@ jobs:
           echo "Supabase readiness check timed out."
           exit 1
 
+      - name: Verify landing contact consent and admin access
+        run: |
+          docker exec -i supabase_db_zuno-prospect-local \
+            psql -X -U postgres -d postgres -v ON_ERROR_STOP=1 \
+            < scripts/test-landing-whatsapp-intake.sql
+
       - name: Tests
         run: npm test
         env:

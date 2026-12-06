@@ -7,6 +7,8 @@ import { buildWhatsAppUrl } from "@/config/whatsapp";
 import { supabase } from "@/integrations/supabase/client";
 import { LANDING_CONTACT_CONSENT, parseLandingContact } from "../../../supabase/functions/_shared/landing-whatsapp-contact";
 
+declare const __ZUNO_LANDING_CONTACT_DEMO__: boolean;
+
 const seenKey = "zuno-landing-contact-v1-seen";
 
 export function LandingWhatsAppContact() {
@@ -15,7 +17,8 @@ export function LandingWhatsAppContact() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [consent, setConsent] = useState(false);
-  const enabled = import.meta.env.VITE_LANDING_CONTACT_POPUP_ENABLED === "true";
+  const isDemo = __ZUNO_LANDING_CONTACT_DEMO__;
+  const enabled = isDemo || import.meta.env.VITE_LANDING_CONTACT_POPUP_ENABLED === "true";
 
   useEffect(() => {
     if (!enabled) return;
@@ -39,6 +42,11 @@ export function LandingWhatsAppContact() {
     };
     if (!parseLandingContact(input)) {
       setError("Confira seus dados e marque a autorização para enviar o pedido.");
+      return;
+    }
+    if (isDemo) {
+      setError("");
+      setSaved(true);
       return;
     }
     setBusy(true);
@@ -70,7 +78,8 @@ export function LandingWhatsAppContact() {
           <DialogTitle>Quer conhecer a Zuno?</DialogTitle>
           <DialogDescription>Deixe seus dados para pedir contato. Você pode fechar e continuar no site.</DialogDescription>
         </DialogHeader>
-        {saved ? <p role="status">Pedido registrado. Se preferir, você já pode chamar a Zuno no WhatsApp.</p> : (
+        {isDemo && <p className="text-sm text-muted-foreground">Prévia. Use dados fictícios: nada é salvo ou enviado.</p>}
+        {saved ? <p role="status">{isDemo ? "Simulação concluída. Nenhum dado foi salvo ou enviado." : "Pedido registrado. Se preferir, você já pode chamar a Zuno no WhatsApp."}</p> : (
           <form onSubmit={submit} className="space-y-3">
             <div><Label htmlFor="zuno-contact-name">Nome</Label><Input id="zuno-contact-name" name="name" autoComplete="name" minLength={2} maxLength={100} required /></div>
             <div><Label htmlFor="zuno-contact-email">E-mail</Label><Input id="zuno-contact-email" name="email" type="email" autoComplete="email" maxLength={254} required /></div>

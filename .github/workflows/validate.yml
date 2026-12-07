@@ -50,7 +50,9 @@ jobs:
           deno-version: v2.9.6
 
       - name: Isolated Stripe webhook
-        run: deno test --node-modules-dir=none --no-lock --allow-env --no-check supabase/tests/stripe_checkout_sandbox_test.ts
+        run: |
+          deno test --node-modules-dir=none --no-lock --allow-env --no-check supabase/tests/stripe_checkout_sandbox_test.ts
+          deno test --node-modules-dir=none --no-lock --allow-env --no-check supabase/tests/stripe_revenue_live_contract_fixture_test.ts
 
       - name: Setup Supabase CLI
         uses: supabase/setup-cli@v1

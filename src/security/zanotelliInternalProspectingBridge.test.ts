@@ -1,3 +1,5 @@
+import { createHash } from 'node:crypto'
+import { emitZanotelliRevenueEvent } from '../../supabase/functions/_shared/zanotelli-inbound-bridge'
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { describe, expect, it } from 'vitest'
@@ -55,14 +57,27 @@ describe('Zanotelli internal prospecting bridge', () => {
     expect(endpoint).not.toContain('wa.me')
   })
 
-  it('relays real paid invoices without exposing the raw billing email to Zanotelli', () => {
-    expect(helper).toContain('emitZanotelliRevenueEvent')
-    expect(helper).toContain("event_type: 'revenue_event'")
-    expect(helper).toContain('email_hash: emailHash')
-    expect(helper).not.toContain('email: normalizedEmail')
-    expect(stripeWebhook).toContain('relayPaidRevenueToZanotelli')
-    expect(stripeWebhook).toContain('amountPaidCents: invoice.amount_paid || amount || 0')
-    expect(stripeWebhook).toContain('Revenue analytics/attribution can never block Stripe billing processing')
+  it('relays confirmed invoice revenue without exposing the raw billing email', async () => {
+    const email = 'buyer@example.invalid'
+    const result = await emitZanotelliRevenueEvent({ eventId: 'stripe-invoice:in_verified', email, amount: 97 }, {
+      enabled: true,
+      url: 'https://bridge.example.invalid',
+      secret: 'a'.repeat(40),
+    }, async (_url, options) => {
+      const raw = String(options?.body)
+      expect(raw).not.toContain(email)
+      expect(JSON.parse(raw)).toMatchObject({
+        event_type: 'revenue_event',
+        event_id: 'stripe-invoice:in_verified',
+        email_hash: createHash('sha256').update(email).digest('hex'),
+        amount: 97,
+        status: 'paid',
+      })
+      return Response.json({ status: 'accepted', processing_status: 'processed', revenue_status: 'attributed' }, { status: 202 })
+    })
+    expect(result.accepted).toBe(true)
+    expect(stripeWebhook).toContain('confirmedStripeInvoice(params.invoice)')
+    expect(stripeWebhook).toContain('STRIPE_CRM_REVENUE_NOT_ACKNOWLEDGED')
   })
 
   it('uses stable per-lead idempotency and bounded public fields', () => {

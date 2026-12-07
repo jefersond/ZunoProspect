@@ -4,6 +4,7 @@ import path from "node:path";
 import { execFileSync } from "node:child_process";
 import {
   buildInvoicePaidIdempotencyKey,
+  confirmedStripeInvoice,
   computeUsageForPeriodTransition,
   extractSubscriptionIdFromInvoice,
   extractSubscriptionPeriod,
@@ -14,9 +15,33 @@ import {
   tryAcquireStripeIdempotencyClaim,
 } from "../../supabase/functions/_shared/billing/stripe-renewal-sync";
 
+import { emitZanotelliRevenueEvent } from "../../supabase/functions/_shared/zanotelli-inbound-bridge";
+
 const REPO_ROOT = path.resolve(__dirname, "../..");
 
 describe("Stripe Renewal Sync — Compatibilidade API 2025+ e Renovação 25/11", () => {
+  it("identifica a mesma receita pela fatura paga e exige recibo concluído do CRM", async () => {
+    const invoice = { id: "in_sameInvoice", status: "paid", paid: true, amount_paid: 9750, currency: "brl" };
+    const receipt = confirmedStripeInvoice(invoice);
+    expect(receipt).toEqual({ reference: "stripe-invoice:in_sameInvoice", amount: 97.5, currency: "BRL" });
+    expect(confirmedStripeInvoice({ ...invoice, status: "open" })).toBeNull();
+    expect(confirmedStripeInvoice({ ...invoice, paid: false })).toBeNull();
+    expect(confirmedStripeInvoice({ ...invoice, amount_paid: 0 })).toBeNull();
+
+    const config = { enabled: true, url: "https://bridge.example.invalid", secret: "a".repeat(40) };
+    const event = { eventId: receipt!.reference, email: "fixture@example.invalid", amount: receipt!.amount, currency: receipt!.currency };
+    const payloads: Record<string, unknown>[] = [];
+    const deliver = (status: number, result: object) => emitZanotelliRevenueEvent(event, config, async (_url, init) => {
+      payloads.push(JSON.parse(String(init?.body)));
+      return Response.json(result, { status });
+    });
+    expect((await deliver(202, { status: "accepted" })).accepted).toBe(false);
+    expect((await deliver(409, {})).accepted).toBe(false);
+    expect((await deliver(202, { status: "accepted", processing_status: "processed", revenue_status: "attributed" })).accepted).toBe(true);
+    expect((await deliver(409, { status: "duplicate" })).accepted).toBe(true);
+    expect(new Set(payloads.map((item) => item.idempotency_key))).toEqual(new Set(["revenue:stripe-invoice:in_sameInvoice"]));
+  });
+
   it("extrai subscription_id de Invoice no formato clássico e no formato Stripe API 2025-03-31.basil+", () => {
     expect(
       extractSubscriptionIdFromInvoice({ subscription: "sub_classic_123" }),

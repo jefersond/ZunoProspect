@@ -8,6 +8,7 @@ Deno.test("isolated live-mode invoice relay requires CRM acknowledgement and ret
     STRIPE_WEBHOOK_SECRET: signingFixture,
     SUPABASE_URL: "https://isolated-db.invalid",
     SUPABASE_SERVICE_ROLE_KEY: "fixture-only",
+    RESEND_API_KEY: "", // Never send recovery email from this fixture.
     ZANOTELLI_INBOUND_BRIDGE_ENABLED: "true",
     ZANOTELLI_INBOUND_BRIDGE_URL: "https://isolated-crm.invalid/bridge",
     ZANOTELLI_INBOUND_WEBHOOK_SECRET: "fixture-only-long-enough-for-the-hmac-check",
@@ -105,6 +106,27 @@ Deno.test("isolated live-mode invoice relay requires CRM acknowledgement and ret
     strictEqual((await signedEvent("evt_open_invoice_live", "invoice.paid", { ...invoice, status: "open", amount_paid: 0 })).status, 500);
     strictEqual(revenueRequests.length, 0);
     strictEqual(activeSubscriptionWrites.length, 0);
+
+    // A genuinely failed invoice must never emit paid revenue or a paid lock.
+    const failedInvoice = {
+      ...invoice,
+      status: "open",
+      amount_paid: 0,
+      amount_remaining: 9700,
+      attempt_count: 1,
+    };
+    const fail = () => signedEvent("evt_cycle_failed_live", "invoice.payment_failed", failedInvoice);
+    strictEqual((await fail()).status, 200);
+    strictEqual(paymentEvents.get("evt_cycle_failed_live")?.status, "failed");
+    strictEqual(revenueRequests.length, 0);
+    strictEqual([...paymentEvents.values()].filter((value) => value.event_type === "invoice.paid.lock" && value.status === "paid").length, 0);
+    strictEqual(activeSubscriptionWrites.length, 1);
+    const failureWrite = activeSubscriptionWrites[0] as Record<string, unknown>;
+    strictEqual(failureWrite.payment_status, "failed");
+    strictEqual(failureWrite.subscription_status, "past_due");
+    strictEqual((await fail()).status, 200);
+    strictEqual(activeSubscriptionWrites.length, 1);
+    strictEqual(revenueRequests.length, 0);
 
     const confirm = () => signedEvent("evt_cycle_paid_live", "invoice.paid", invoice);
     strictEqual((await confirm()).status, 500);

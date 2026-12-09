@@ -99,6 +99,9 @@ export const useOAuthCallback = () => {
             return;
           }
 
+          // Setup invitations and explicit Setup login stay on the paid-order screen.
+          if (location.pathname === '/meu-setup') return;
+
           // Checkout redirections
           const isCheckoutFlow =
             searchParams.get("google_auth") === "true" ||

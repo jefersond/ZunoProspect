@@ -117,6 +117,10 @@ const Auth = () => {
   const redirectAfterAuth = () => {
     if (authRedirectHandledRef.current) return;
     authRedirectHandledRef.current = true;
+    if (searchParams.get("returnTo") === "/meu-setup") {
+      navigate("/meu-setup", { replace: true });
+      return;
+    }
 
     const pendingCheckout = localStorage.getItem("checkout_pending");
     let targetPlan = selectedPlan;
@@ -186,7 +190,9 @@ const Auth = () => {
       const { error } = await supabase.auth.signInWithOAuth({
         provider: 'google',
         options: {
-          redirectTo: `${window.location.origin}/auth`,
+          redirectTo: searchParams.get("returnTo") === "/meu-setup"
+            ? `${getAuthRedirectBaseUrl()}/meu-setup`
+            : `${window.location.origin}/auth`,
           queryParams: {
             access_type: "offline",
             prompt: "consent",

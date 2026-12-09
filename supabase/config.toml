@@ -129,3 +129,7 @@ verify_jwt = true
 # before any use of the local service role. Not the legacy Kiwify webhook.
 [functions.zuno-setup-provision]
 verify_jwt = false
+
+# Disabled by default; uses an independent HMAC and a durable invitation claim.
+[functions.zuno-setup-invite]
+verify_jwt = false

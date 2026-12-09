@@ -29,6 +29,8 @@ const Historico = lazy(() => import("./pages/Historico"));
 const LeadsSalvos = lazy(() => import("./pages/LeadsSalvos"));
 const Pipeline = lazy(() => import("./pages/Pipeline"));
 const Checkout = lazy(() => import("./pages/Checkout"));
+const MeuSetup = lazy(() => import("./pages/MeuSetup"));
+const AdminSetup = lazy(() => import("./pages/AdminSetup"));
 const ResetPassword = lazy(() => import("./pages/ResetPassword"));
 const AdminCommandCenter = lazy(() => import("./pages/AdminCommandCenter"));
 const ApiDocs = lazy(() => import("./pages/ApiDocs"));
@@ -64,6 +66,7 @@ const LegacyRedirect = ({ to }: { to: string }) => {
 const AppContent = () => {
   // Handle OAuth callback tokens in URL hash (clean URL + redirect)
   const { isProcessing } = useOAuthCallback();
+  const { pathname } = useLocation();
 
   // Show loader while processing OAuth callback
   if (isProcessing) {
@@ -72,7 +75,7 @@ const AppContent = () => {
 
   return (
     <>
-      <ExitIntentTracker />
+      {pathname !== "/meu-setup" && pathname !== "/admin/setup" && <ExitIntentTracker />}
       <Suspense fallback={<PageLoader />}>
         <Routes>
           <Route path="/" element={<LandingProspeccaoIA />} />
@@ -81,6 +84,8 @@ const AppContent = () => {
           <Route path="/lp-prospeccao-ia" element={<Navigate to="/" replace />} />
           <Route path="/reset-password" element={<ResetPassword />} />
           
+          <Route path="/meu-setup" element={<MeuSetup />} />
+          <Route path="/admin/setup" element={<AdminRoute><AdminErrorBoundary><AdminSetup /></AdminErrorBoundary></AdminRoute>} />
           {/* Protected Routes */}
           <Route path="/prospeccao" element={<ProtectedRoute><Prospeccao /></ProtectedRoute>} />
           <Route path="/profile" element={<ProtectedRoute><Profile /></ProtectedRoute>} />

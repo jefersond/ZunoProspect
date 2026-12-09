@@ -1170,6 +1170,16 @@ export type Database = {
       }
     }
     Functions: {
+      my_setup_workspace: { Args: Record<PropertyKey, never>; Returns: Json };
+      list_setup_operations: { Args: Record<PropertyKey, never>; Returns: Json };
+      save_setup_briefing: {
+        Args: { p_order_id: string; p_offer: string; p_audience: string; p_region: string; p_goal: string };
+        Returns: boolean;
+      };
+      publish_setup_configuration: {
+        Args: { p_order_id: string; p_niche: string; p_region: string; p_customer_profile: string; p_prospecting_routine: string };
+        Returns: boolean;
+      };
       apply_referral_code: {
         Args: { p_referral_code: string; p_user_id: string }
         Returns: boolean

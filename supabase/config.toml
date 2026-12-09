@@ -124,3 +124,12 @@ verify_jwt = false
 
 [functions.landing-whatsapp-contact]
 verify_jwt = true
+
+# Dedicated backend-to-backend endpoint. Verifies raw-body HMAC and freshness
+# before any use of the local service role. Not the legacy Kiwify webhook.
+[functions.zuno-setup-provision]
+verify_jwt = false
+
+# Disabled by default; uses an independent HMAC and a durable invitation claim.
+[functions.zuno-setup-invite]
+verify_jwt = false

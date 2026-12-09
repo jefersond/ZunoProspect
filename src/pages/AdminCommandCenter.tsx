@@ -58,6 +58,7 @@ const quickCommands = [
 ];
 
 const destinations = [
+  { title: "Zuno Setup", description: "Briefings e entregas após pagamento confirmado.", icon: CheckCircle2, to: "/admin/setup" },
   { title: "Marketing OS", description: "Campanhas e entregas dos 8 agentes.", icon: Megaphone, to: "/admin/marketing" },
   { title: "Instagram", description: "Posts, revisão e publicação.", icon: Instagram, to: "/admin/instagram" },
   { title: "Funil", description: "Jornada completa até assinatura e pós-venda.", icon: Workflow, to: "/admin/funil" },

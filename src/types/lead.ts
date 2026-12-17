@@ -7,6 +7,10 @@ export type Foco =
   | "SEO" 
   | "Sites/Landing" 
   | "CRM"
+  | "Serviços para empresas"
+  | "Fornecedor ou distribuidor"
+  | "Representante ou vendedor autônomo"
+  | "Outro perfil"
   | "servicos_profissionais"
   | "zuno_internal_prospecting";
 

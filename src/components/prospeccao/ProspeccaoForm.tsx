@@ -29,22 +29,19 @@ import { isAdminUser } from "@/config/admin";
 import { useAuth } from "@/hooks/useAuth";
 import { FirstSearchGuide } from "./FirstSearchGuide";
 import { useCommercialMission } from "@/hooks/useCommercialMission";
+import { openSellerProfileDialog, useSellerProfileState } from "@/lib/sellerProfile";
+import { appendNiche, nicheSuggestionsFor, searchFocusFromProfile, searchFocusSummary } from "@/lib/searchFocus";
 
 const ZUNO_INTERNAL_PROSPECTING_FOCUS = "zuno_internal_prospecting";
 const SEARCH_TIMEOUT_MS = 60_000;
 
-const focusOptions = [
-  { label: "Full Service", value: "Full Service" },
-  { label: "Tráfego", value: "Tráfego" },
-  { label: "Automação", value: "Automação" },
-  { label: "Design", value: "Design" },
-  { label: "Social", value: "Social" },
-  { label: "SEO", value: "SEO" },
-  { label: "Sites/Landing", value: "Sites/Landing" },
-  { label: "CRM", value: "CRM" },
-  { label: "Serviços Profissionais", value: "servicos_profissionais", adminOnly: true },
-  { label: "Oportunidade comercial", value: ZUNO_INTERNAL_PROSPECTING_FOCUS, adminOnly: true },
+// O foco da busca segue o perfil do assinante (src/lib/searchFocus.ts). Só administradores
+// podem trocar por um foco interno.
+const ADMIN_FOCUS_OPTIONS = [
+  { label: "Serviços Profissionais", value: "servicos_profissionais" },
+  { label: "Oportunidade comercial", value: ZUNO_INTERNAL_PROSPECTING_FOCUS },
 ];
+const FOLLOW_PROFILE_FOCUS = "__perfil__";
 
 const withSearchTimeout = async <T,>(promise: Promise<T>): Promise<T> => {
   let timeoutId: ReturnType<typeof setTimeout> | null = null;
@@ -98,10 +95,8 @@ const formSchema = z.object({
     required_error: "Informe a quantidade",
     invalid_type_error: "Informe a quantidade",
   }).min(1, "Mínimo de 1 lead").max(100, "Máximo de 100 leads"),
-  foco: z.string({
-    required_error: "Selecione o foco comercial",
-    invalid_type_error: "Selecione o foco comercial",
-  }).trim().min(1, "Selecione o foco comercial"),
+  // Preenchido a partir do perfil na hora da busca; não aparece mais no formulário.
+  foco: z.string().trim().optional(),
   proximidadeAtiva: z.boolean().default(false),
   raioKm: z.number().min(1).max(10).default(5),
   canaisProspeccao: z.array(z.enum(["email", "whatsapp", "instagram"]), {
@@ -411,7 +406,7 @@ export const ProspeccaoForm = () => {
     return () => {
       window.removeEventListener("triggerIncrementalSearch", handleTriggerIncrementalSearch);
     };
-  }, [lastSearchParams, loading]);
+  }, [lastSearchParams, loading, sellerProfile, adminFocus]);
 
   const refreshUsage = async () => {
     await Promise.all([refetchUsage(), refetchSubscription()]);
@@ -430,16 +425,15 @@ export const ProspeccaoForm = () => {
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [usage?.plan_name, isAdmin, leadsAvailableTotal, setValue]);
 
-  const foco = watch("foco");
   const canaisProspeccao = watch("canaisProspeccao");
   const quantidade = watch("quantidade");
-  const visibleFocusOptions = focusOptions.filter((option) => !option.adminOnly || isAdmin);
-
-  useEffect(() => {
-    if (!isAdmin && (foco === ZUNO_INTERNAL_PROSPECTING_FOCUS || foco === "servicos_profissionais")) {
-      setValue("foco", "Full Service");
-    }
-  }, [foco, isAdmin, setValue]);
+  const nicho = watch("nicho") || "";
+  const { profile: sellerProfile } = useSellerProfileState();
+  const [adminFocus, setAdminFocus] = useState<string>(FOLLOW_PROFILE_FOCUS);
+  const profileFocusSummary = searchFocusSummary(sellerProfile);
+  const nicheSuggestions = nicheSuggestionsFor(sellerProfile, selectedCountry === "US" ? "US" : "BR");
+  const resolveSearchFocus = () =>
+    isAdmin && adminFocus !== FOLLOW_PROFILE_FOCUS ? adminFocus : searchFocusFromProfile(sellerProfile);
 
   const isAtLimit = !usageLoading && !subscriptionLoading && !isAdmin && !canSearchLeads;
   const availableLeads = isAdmin
@@ -536,7 +530,9 @@ export const ProspeccaoForm = () => {
     }
   };
 
-  const runSearch = async (data: FormData, isIncrementalSearch: boolean) => {
+  const runSearch = async (formData: FormData, isIncrementalSearch: boolean) => {
+    // O foco vem sempre do perfil atual, inclusive ao repetir uma busca salva.
+    const data: FormData = { ...formData, foco: resolveSearchFocus() };
     if (subscriptionLoading || usageLoading) {
       toast({
         title: "Carregando informações do plano...",
@@ -1263,6 +1259,18 @@ export const ProspeccaoForm = () => {
               <p className="text-xs text-muted-foreground">
                 {selectedCountry === "US" ? "Tip: separate by comma for multiple niches" : "Dica: separe por vírgula para buscar múltiplos nichos"}
               </p>
+              <div className="flex flex-wrap gap-1.5" aria-label="Sugestões de nicho para o seu perfil">
+                {nicheSuggestions.map((suggestion) => (
+                  <button
+                    key={suggestion}
+                    type="button"
+                    className="rounded-full border border-border px-2 py-0.5 text-xs text-muted-foreground hover:bg-secondary/40"
+                    onClick={() => setValue("nicho", appendNiche(nicho, suggestion), { shouldValidate: true })}
+                  >
+                    {suggestion}
+                  </button>
+                ))}
+              </div>
               {errors.nicho && (
                 <p className="text-sm text-destructive">{errors.nicho.message}</p>
               )}
@@ -1294,21 +1302,36 @@ export const ProspeccaoForm = () => {
             </div>
 
             <div id="tour-foco" className="space-y-2">
-              <Label htmlFor="foco">Foco comercial</Label>
-              <Select onValueChange={(value) => setValue("foco", value)} value={foco}>
-                <SelectTrigger>
-                  <SelectValue placeholder="Selecione o foco comercial" />
-                </SelectTrigger>
-                <SelectContent>
-                  {visibleFocusOptions.map((option) => (
-                    <SelectItem key={option.value} value={option.value}>
-                      {option.label}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-              {errors.foco && (
-                <p className="text-sm text-destructive">{errors.foco.message}</p>
+              <Label>Seu perfil</Label>
+              <div className="flex items-center justify-between gap-3 rounded-md border border-border bg-secondary/20 px-3 py-2">
+                <div className="min-w-0">
+                  <p className="text-sm font-medium truncate" data-testid="search-profile-summary">
+                    {profileFocusSummary.label}
+                  </p>
+                  <p className="text-xs text-muted-foreground">
+                    {profileFocusSummary.hasProfile
+                      ? "A busca e as mensagens seguem o que você vende."
+                      : "Escolha seu perfil para a busca seguir o que você vende."}
+                  </p>
+                </div>
+                <Button type="button" variant="outline" size="sm" onClick={openSellerProfileDialog}>
+                  {profileFocusSummary.hasProfile ? "Editar" : "Escolher"}
+                </Button>
+              </div>
+              {isAdmin && (
+                <Select onValueChange={setAdminFocus} value={adminFocus}>
+                  <SelectTrigger aria-label="Foco interno (admin)">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value={FOLLOW_PROFILE_FOCUS}>Seguir meu perfil</SelectItem>
+                    {ADMIN_FOCUS_OPTIONS.map((option) => (
+                      <SelectItem key={option.value} value={option.value}>
+                        {option.label} (admin)
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
               )}
             </div>
           </div>

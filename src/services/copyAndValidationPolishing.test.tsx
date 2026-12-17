@@ -139,7 +139,8 @@ describe("Polimento Final de Português e Copy — Testes de Conformidade", () =
     await waitFor(() => {
       // Confirma que os erros exibidos são em português brasileiro
       expect(screen.getAllByText("Selecione um estado").length).toBeGreaterThanOrEqual(1);
-      expect(screen.getAllByText("Selecione o foco comercial").length).toBeGreaterThanOrEqual(1);
+      // O foco comercial saiu do formulário: agora segue o perfil do assinante.
+      expect(screen.queryByText("Selecione o foco comercial")).toBeNull();
       expect(screen.getByText("Informe a cidade")).toBeDefined();
       expect(screen.getByText("Informe o nicho")).toBeDefined();
       // Garante que NENHUM erro genérico em inglês "Required" foi renderizado
@@ -160,6 +161,21 @@ describe("Polimento Final de Português e Copy — Testes de Conformidade", () =
     expect(screen.getByText("País")).toBeDefined();
     // O badge "EUA: complemento" NÃO deve ser exibido quando Brasil é o padrão
     expect(screen.queryByText(/EUA: complemento/i)).toBeNull();
+  });
+
+  it("mostra o perfil no lugar do seletor de foco e sugere nichos", () => {
+    render(
+      <TooltipProvider>
+        <MemoryRouter>
+          <ProspeccaoForm />
+        </MemoryRouter>
+      </TooltipProvider>
+    );
+
+    expect(screen.queryByText("Foco comercial")).toBeNull();
+    expect(screen.getByTestId("search-profile-summary").textContent).toBe("Perfil ainda não escolhido");
+    fireEvent.click(screen.getByRole("button", { name: "academia" }));
+    expect((screen.getByLabelText("Nicho") as HTMLInputElement).value).toBe("academia");
   });
 
   it("renderiza '30 análises de IA disponíveis' e '300 leads disponíveis' no indicador de uso", () => {

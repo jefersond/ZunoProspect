@@ -16,6 +16,7 @@ export interface UserExportData {
     complete: boolean;
     display_name: string;
     company_name: string;
+    seller_type_label?: string;
     service_category_label: string;
     service_offered: string;
     offer_description: string;
@@ -72,6 +73,7 @@ export const exportUsersToExcel = (users: UserExportData[]) => {
     Plano: getPlanDisplayName(user.plan_name),
     "Status Plano": user.plan_status || "Sem confirmação",
     "Situação": user.commercial_state ? (COMMERCIAL_STATE_LABELS[user.commercial_state] ?? user.commercial_state) : "-",
+    "Perfil": user.commercial_profile?.seller_type_label || "Não informado",
     "Categoria comercial": user.commercial_profile?.service_category_label || "Não informado",
     "Serviço vendido": user.commercial_profile?.service_offered || "Não informado",
     "Descrição da oferta": user.commercial_profile?.offer_description || "Não informado",

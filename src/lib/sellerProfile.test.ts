@@ -16,6 +16,7 @@ import {
 } from "./sellerProfile";
 
 const complete = {
+  seller_type: "servicos_digitais" as const,
   display_name: "Marina Costa",
   company_name: "Costa Digital",
   service_category: "sites" as const,

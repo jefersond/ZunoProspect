@@ -2,29 +2,41 @@ import { useSyncExternalStore } from "react";
 import {
   COMMERCIAL_MATURITIES,
   MIN_OFFER_DESCRIPTION_CHARS,
+  SELLER_TYPES,
+  SELLER_TYPE_HINTS,
+  SELLER_TYPE_LABELS,
   SERVICE_CATEGORIES,
   SERVICE_CATEGORY_LABELS,
+  effectiveSellerType,
   isSellerProfileComplete,
   missingSellerProfileFields,
+  requiresServiceCategory,
   sanitizeSellerProfile,
   type CommercialMaturity,
   type SellerProfile,
   type SellerProfileField,
+  type SellerType,
 } from "../../supabase/functions/_shared/lead-analysis";
 
 // As regras de validação são as mesmas da Edge Function (fonte única em _shared/lead-analysis.ts).
 export {
   COMMERCIAL_MATURITIES,
   MIN_OFFER_DESCRIPTION_CHARS,
+  SELLER_TYPES,
+  SELLER_TYPE_HINTS,
+  SELLER_TYPE_LABELS,
   SERVICE_CATEGORIES,
   SERVICE_CATEGORY_LABELS,
+  effectiveSellerType,
   isSellerProfileComplete,
   missingSellerProfileFields,
+  requiresServiceCategory,
   sanitizeSellerProfile,
 };
-export type { CommercialMaturity, SellerProfile, SellerProfileField };
+export type { CommercialMaturity, SellerProfile, SellerProfileField, SellerType };
 
 export const EMPTY_SELLER_PROFILE: SellerProfile = {
+  seller_type: "",
   display_name: "",
   company_name: "",
   service_category: "",
@@ -35,6 +47,7 @@ export const EMPTY_SELLER_PROFILE: SellerProfile = {
 };
 
 export const SELLER_PROFILE_FIELD_LABELS: Record<SellerProfileField, string> = {
+  seller_type: "Seu perfil",
   display_name: "Nome de apresentação",
   company_name: "Empresa ou marca",
   service_category: "Categoria do serviço",
@@ -155,6 +168,7 @@ interface SellerProfileState {
 }
 
 export const DEMO_SELLER_PROFILE: SellerProfile = {
+  seller_type: "servicos_digitais",
   display_name: "Rodrigo Silva",
   company_name: "AutoAtende Soluções",
   service_category: "automacao",

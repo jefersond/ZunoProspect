@@ -38,10 +38,47 @@ describe("perfil do assinante", () => {
 
   it("não assume serviço: sem serviço e descrição concreta, a geração é bloqueada", () => {
     const empty = sanitizeSellerProfile({ display_name: "Ana" });
-    expect(missingSellerProfileFields(empty)).toEqual(["service_category", "service_offered", "offer_description"]);
+    expect(missingSellerProfileFields(empty)).toEqual(["seller_type", "service_offered", "offer_description"]);
     const vague = sanitizeSellerProfile({ display_name: "Ana", service_category: "trafego", service_offered: "Tráfego", offer_description: "tráfego" });
     expect(missingSellerProfileFields(vague)).toContain("offer_description");
     expect(missingSellerProfileFields(profile)).toEqual([]);
+  });
+});
+
+describe("perfil do assinante (seller_type)", () => {
+  const nonDigital = {
+    display_name: "Carlos",
+    service_offered: "Instalação de câmeras de segurança",
+    offer_description: "Instalo câmeras e alarmes com monitoramento 24h e manutenção mensal para lojas e condomínios.",
+  };
+
+  it("perfil antigo com categoria digital vira 'Serviços digitais' sem pedir nada de novo", () => {
+    const legacy = sanitizeSellerProfile({ ...nonDigital, service_category: "trafego" });
+    expect(legacy.seller_type).toBe("servicos_digitais");
+    expect(missingSellerProfileFields(legacy)).toEqual([]);
+  });
+
+  it("perfil fora do digital não precisa de categoria e descarta categoria que sobrou", () => {
+    const p = sanitizeSellerProfile({ ...nonDigital, seller_type: "servicos_empresas", service_category: "trafego" });
+    expect(p.seller_type).toBe("servicos_empresas");
+    expect(p.service_category).toBe("");
+    expect(missingSellerProfileFields(p)).toEqual([]);
+  });
+
+  it("perfil 'Serviços digitais' continua exigindo a categoria", () => {
+    const p = sanitizeSellerProfile({ ...nonDigital, seller_type: "servicos_digitais" });
+    expect(missingSellerProfileFields(p)).toEqual(["service_category"]);
+  });
+
+  it("perfil inválido é ignorado e o perfil passa a ser exigido", () => {
+    const p = sanitizeSellerProfile({ ...nonDigital, seller_type: "hacker" });
+    expect(p.seller_type).toBe("");
+    expect(missingSellerProfileFields(p)).toEqual(["seller_type"]);
+  });
+
+  it("o prompt informa o perfil do assinante", () => {
+    const p = sanitizeSellerProfile({ ...nonDigital, seller_type: "fornecedor" });
+    expect(buildAnalysisPrompt(buildVerifiedFacts(lead), p)).toContain('"perfil":"Fornecedor ou distribuidor"');
   });
 });
 

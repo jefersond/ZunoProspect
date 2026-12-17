@@ -51,7 +51,12 @@ describe("convite e formulário do perfil comercial", () => {
     await loadSellerProfileForUser("u1");
     openSellerProfileDialog();
     render(<SellerProfileDialog />);
-    const select = (await screen.findByRole("dialog")).querySelector("#seller-category") as HTMLSelectElement;
+    const dlg = await screen.findByRole("dialog");
+    const typeSelect = dlg.querySelector("#seller-type") as HTMLSelectElement;
+    expect(Array.from(typeSelect.options).map((o) => o.value).filter(Boolean)).toEqual(["servicos_digitais", "servicos_empresas", "fornecedor", "representante", "outro"]);
+    expect(dlg.querySelector("#seller-category")).toBeNull(); // categoria digital só aparece no perfil "Serviços digitais"
+    fireEvent.change(typeSelect, { target: { value: "servicos_digitais" } });
+    const select = dlg.querySelector("#seller-category") as HTMLSelectElement;
     const values = Array.from(select.options).map((o) => o.value).filter(Boolean);
     expect(values).toEqual(["trafego", "social_media", "sites", "crm", "automacao", "seo", "design", "full_service", "outro"]);
     fireEvent.click(screen.getByText("Salvar perfil"));
@@ -66,6 +71,7 @@ describe("convite e formulário do perfil comercial", () => {
     render(<SellerProfileDialog />);
     const dlg = await screen.findByRole("dialog");
     fireEvent.change(dlg.querySelector("#seller-display-name")!, { target: { value: "Ana" } });
+    fireEvent.change(dlg.querySelector("#seller-type")!, { target: { value: "servicos_digitais" } });
     fireEvent.change(dlg.querySelector("#seller-category")!, { target: { value: "sites" } });
     fireEvent.change(dlg.querySelector("#seller-service")!, { target: { value: "Sites para oficinas" } });
     fireEvent.change(dlg.querySelector("#seller-offer")!, { target: { value: COMPLETE.offer_description } });

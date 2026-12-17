@@ -21,6 +21,40 @@ export const NO_MESSAGE_LABEL = "Nenhuma mensagem necessária nesta etapa";
 
 // ───────────────────────── Perfil do assinante ─────────────────────────
 
+/**
+ * Perfil do assinante: define que tipo de negócio ele tem e, a partir disso, o foco do que a Zuno procura.
+ * Mesma lista do check da coluna `seller_profiles.seller_type`.
+ */
+export const SELLER_TYPES = ["servicos_digitais", "servicos_empresas", "fornecedor", "representante", "outro"] as const;
+export type SellerType = (typeof SELLER_TYPES)[number] | "";
+export const SELLER_TYPE_LABELS: Record<(typeof SELLER_TYPES)[number], string> = {
+  servicos_digitais: "Serviços digitais",
+  servicos_empresas: "Serviços para empresas",
+  fornecedor: "Fornecedor ou distribuidor",
+  representante: "Representante ou vendedor autônomo",
+  outro: "Outro",
+};
+export const SELLER_TYPE_HINTS: Record<(typeof SELLER_TYPES)[number], string> = {
+  servicos_digitais: "Tráfego, social media, sites, design, automação, CRM, SEO",
+  servicos_empresas: "Contabilidade, consultoria, segurança eletrônica, manutenção, TI, limpeza",
+  fornecedor: "Vende produtos para empresas (indústria, atacado, distribuidora)",
+  representante: "Representa marcas ou vende por conta própria para empresas",
+  outro: "Descreva o que você vende nos campos abaixo",
+};
+
+/**
+ * Perfil efetivo: perfis antigos (antes do campo `seller_type`) só tinham categoria de serviço digital,
+ * então quem tem categoria e não tem perfil é tratado como "servicos_digitais".
+ */
+export function effectiveSellerType(profile: Pick<SellerProfile, "seller_type" | "service_category">): SellerType {
+  if (profile.seller_type) return profile.seller_type;
+  return profile.service_category ? "servicos_digitais" : "";
+}
+
+/** A categoria de serviço digital só é pedida para quem tem o perfil "Serviços digitais". */
+export const requiresServiceCategory = (profile: Pick<SellerProfile, "seller_type" | "service_category">) =>
+  effectiveSellerType(profile) === "servicos_digitais";
+
 /** Categorias escolhidas PELO assinante (nunca deduzidas das pesquisas dele). Mesma lista da tabela `seller_profiles`. */
 export const SERVICE_CATEGORIES = ["trafego", "social_media", "sites", "crm", "automacao", "seo", "design", "full_service", "outro"] as const;
 export type ServiceCategory = (typeof SERVICE_CATEGORIES)[number] | "";
@@ -40,6 +74,8 @@ export const COMMERCIAL_MATURITIES = ["equilibrado", "iniciante", "intermediario
 export type CommercialMaturity = (typeof COMMERCIAL_MATURITIES)[number];
 
 export interface SellerProfile {
+  /** Opcional só para compatibilidade com perfis antigos; sanitizeSellerProfile sempre preenche. */
+  seller_type?: SellerType;
   display_name: string;
   company_name: string;
   service_category: ServiceCategory;
@@ -49,7 +85,7 @@ export interface SellerProfile {
   commercial_maturity?: CommercialMaturity;
 }
 
-const PROFILE_LIMITS: Record<Exclude<keyof SellerProfile, "service_category">, number> = {
+const PROFILE_LIMITS: Record<Exclude<keyof SellerProfile, "service_category" | "seller_type">, number> = {
   display_name: 60,
   company_name: 80,
   service_offered: 120,
@@ -77,10 +113,21 @@ export function sanitizeSellerProfile(raw: unknown): SellerProfile {
     ? (rawMaturity as CommercialMaturity)
     : "equilibrado";
 
+  const rawType = String(src.seller_type || "").trim();
+  const service_category: ServiceCategory = (SERVICE_CATEGORIES as readonly string[]).includes(String(src.service_category))
+    ? (src.service_category as ServiceCategory)
+    : "";
+  const seller_type = effectiveSellerType({
+    seller_type: (SELLER_TYPES as readonly string[]).includes(rawType) ? (rawType as SellerType) : "",
+    service_category,
+  });
+
   return {
+    seller_type,
     display_name: cleanProfileText(src.display_name, PROFILE_LIMITS.display_name),
     company_name: cleanProfileText(src.company_name, PROFILE_LIMITS.company_name),
-    service_category: (SERVICE_CATEGORIES as readonly string[]).includes(String(src.service_category)) ? (src.service_category as ServiceCategory) : "",
+    // A categoria digital só vale para o perfil "Serviços digitais"; nos outros perfis fica vazia.
+    service_category: seller_type === "servicos_digitais" ? service_category : "",
     service_offered: cleanProfileText(src.service_offered, PROFILE_LIMITS.service_offered),
     offer_description: cleanProfileText(src.offer_description, PROFILE_LIMITS.offer_description, true),
     target_audience: cleanProfileText(src.target_audience, PROFILE_LIMITS.target_audience, true),
@@ -90,11 +137,16 @@ export function sanitizeSellerProfile(raw: unknown): SellerProfile {
 
 export type SellerProfileField = keyof SellerProfile;
 
-/** Campos que impedem a geração de mensagens comerciais. company_name e target_audience são opcionais. */
+/**
+ * Campos que impedem a geração de mensagens comerciais. company_name e target_audience são opcionais.
+ * O perfil é obrigatório; a categoria de serviço só é obrigatória no perfil "Serviços digitais".
+ */
 export function missingSellerProfileFields(profile: SellerProfile): SellerProfileField[] {
   const missing: SellerProfileField[] = [];
+  const sellerType = effectiveSellerType(profile);
   if (!profile.display_name) missing.push("display_name");
-  if (!profile.service_category) missing.push("service_category");
+  if (!sellerType) missing.push("seller_type");
+  else if (sellerType === "servicos_digitais" && !profile.service_category) missing.push("service_category");
   if (!profile.service_offered) missing.push("service_offered");
   if (profile.offer_description.length < MIN_OFFER_DESCRIPTION_CHARS) missing.push("offer_description");
   return missing;
@@ -318,7 +370,9 @@ export function buildAnalysisPrompt(
   profile: SellerProfile,
   options?: { mode?: "generate" | "refine" },
 ): string {
+  const sellerType = effectiveSellerType(profile);
   const seller = {
+    perfil: sellerType ? SELLER_TYPE_LABELS[sellerType] : null,
     nome_de_apresentacao: profile.display_name,
     empresa: profile.company_name || null,
     categoria_do_servico: profile.service_category ? SERVICE_CATEGORY_LABELS[profile.service_category] : null,

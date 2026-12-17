@@ -1,4 +1,4 @@
-import { SERVICE_CATEGORIES, SERVICE_CATEGORY_LABELS, isSellerProfileComplete, sanitizeSellerProfile, type SellerProfile } from "./lead-analysis.ts";
+import { SELLER_TYPE_LABELS, SERVICE_CATEGORIES, SERVICE_CATEGORY_LABELS, isSellerProfileComplete, sanitizeSellerProfile, type SellerProfile } from "./lead-analysis.ts";
 
 /**
  * Estado comercial REAL do usuário, para o painel administrativo. O nome do plano sozinho nunca prova que o
@@ -40,6 +40,8 @@ export function classifyCommercialState(input: { planName: string; subscription?
 export type CommercialProfileSummary = {
   filled: boolean;
   complete: boolean;
+  seller_type: string;
+  seller_type_label: string;
   display_name: string;
   company_name: string;
   service_category: string;
@@ -51,11 +53,15 @@ export type CommercialProfileSummary = {
 
 export function summarizeCommercialProfile(row: unknown): CommercialProfileSummary {
   const profile: SellerProfile = sanitizeSellerProfile(row);
-  const filled = Boolean(row) && Object.values(profile).some((v) => String(v).trim());
+  // seller_type é preenchido por inferência; "filled" olha só o que a pessoa escreveu.
+  const { seller_type: sellerType = "", ...written } = profile;
+  const filled = Boolean(row) && Object.values(written).some((v) => String(v).trim());
   const category = profile.service_category as (typeof SERVICE_CATEGORIES)[number] | "";
   return {
     filled,
     complete: isSellerProfileComplete(profile),
+    seller_type: sellerType,
+    seller_type_label: sellerType ? SELLER_TYPE_LABELS[sellerType] : "",
     display_name: profile.display_name,
     company_name: profile.company_name,
     service_category: category,

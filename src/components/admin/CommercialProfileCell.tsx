@@ -6,6 +6,7 @@ type Profile = {
   complete: boolean;
   display_name: string;
   company_name: string;
+  seller_type_label?: string;
   service_category_label: string;
   service_offered: string;
   offer_description: string;
@@ -33,7 +34,8 @@ export function CommercialProfileCell({ profile }: { profile?: Profile }) {
   );
   return (
     <div className="space-y-0.5" data-testid="commercial-profile">
-      {row("Categoria", profile.service_category_label)}
+      {row("Perfil", profile.seller_type_label || "")}
+      {profile.service_category_label && row("Categoria", profile.service_category_label)}
       {row("Serviço", profile.service_offered)}
       {row("Oferta", profile.offer_description)}
       {row("Público", profile.target_audience)}

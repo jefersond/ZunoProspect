@@ -136,6 +136,18 @@ describe("fatos verificados e prompt", () => {
     expect(prompt).toContain('FOCO DA PROSPECÇÃO: O assinante selecionou o foco "Automação de WhatsApp"');
   });
 
+  it("perfil fora do digital troca a orientação de assunto e não usa o bloco de foco digital", () => {
+    const supplier = { ...profile, seller_type: "fornecedor" as const, service_category: "" as const };
+    const prompt = buildAnalysisPrompt(buildVerifiedFacts({ ...lead, foco: "Fornecedor ou distribuidor" }), supplier);
+    expect(prompt).toContain("O assinante é fornecedor ou distribuidor");
+    expect(prompt).not.toContain("FOCO DA PROSPECÇÃO");
+    expect(prompt).not.toContain("anúncios: buscas locais");
+    // Serviços digitais mantêm o texto de antes
+    const digital = buildAnalysisPrompt(buildVerifiedFacts(lead), profile);
+    expect(digital).toContain("anúncios: buscas locais");
+    expect(digital).not.toContain("O assinante é fornecedor");
+  });
+
   it("resolve o estágio do histórico", () => {
     expect(resolveHistoryStage({ status: "novo", notas: "" })).toBe("nao_contatado");
     expect(resolveHistoryStage({ status: "respondeu", notas: "" })).toBe("respondeu");

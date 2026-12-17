@@ -1,5 +1,6 @@
 import type { LeadProspeccao } from "@/types/lead";
-import type { SellerProfile } from "../../supabase/functions/_shared/lead-analysis";
+import { effectiveSellerType, type SellerProfile } from "../../supabase/functions/_shared/lead-analysis";
+import { PROFILE_FOCUS_COPY, profileKeyFromFocus, type ProfileFocusKey } from "@/lib/searchFocus";
 
 export interface CommercialContingencyItem {
   id: string;
@@ -39,6 +40,11 @@ const resolveServiceLabel = (options: BuildContingencyOptions): string => {
 };
 
 const resolveCategory = (options: BuildContingencyOptions): string => {
+  // Perfil fora de serviços digitais: usa os passos do próprio perfil.
+  const sellerType = options.sellerProfile ? effectiveSellerType(options.sellerProfile) : "";
+  if (sellerType && sellerType !== "servicos_digitais") return `perfil:${sellerType}`;
+  const profileFromFocus = profileKeyFromFocus(options.foco || options.lead?.foco);
+  if (!options.sellerProfile?.service_category && profileFromFocus) return `perfil:${profileFromFocus}`;
   if (options.sellerProfile?.service_category) {
     return options.sellerProfile.service_category;
   }
@@ -58,6 +64,10 @@ const resolveCategory = (options: BuildContingencyOptions): string => {
  * for de processos, CRM, sites ou automação operacional.
  */
 function buildMethodologySteps(category: string, servico: string, nicho: string, localSuffix: string): string {
+  if (category.startsWith("perfil:")) {
+    const copy = PROFILE_FOCUS_COPY[category.slice("perfil:".length) as ProfileFocusKey];
+    if (copy) return copy.passos.map((passo, i) => `${i + 1}. ${passo}`).join("\n");
+  }
   switch (category) {
     case "crm":
       return `1. Mapeamos como os orçamentos e solicitações chegam hoje na empresa e onde ocorrem perdas ou atrasos no retorno.\n2. Estruturamos o funil de atendimento e acompanhamento para que nenhum contato de ${nicho} fique sem resposta.\n3. Acompanhamos a agilidade de retorno e o controle das negociações.`;

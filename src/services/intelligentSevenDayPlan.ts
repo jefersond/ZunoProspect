@@ -1,5 +1,6 @@
 import type { LeadProspeccao, PlanoProspeccaoDia } from "@/types/lead";
 import { sanitizeBrazilianPhoneNumber } from "./sdrProspectingService";
+import { PROFILE_FOCUS_COPY, capitalizeFirst, profileKeyFromFocus, type ProfileFocusKey } from "@/lib/searchFocus";
 
 export type LeadHistoryStage =
   | "nao_contatado"
@@ -15,7 +16,19 @@ export type ServiceArgumentCategory =
   | "social_media"
   | "criacao_sites"
   | "automacao_crm"
-  | "geral_b2b";
+  | "geral_b2b"
+  // Perfis fora de serviços digitais (foco vem do perfil do assinante)
+  | "servicos_empresas"
+  | "fornecimento"
+  | "representacao"
+  | "perfil_outro";
+
+const CATEGORY_BY_PROFILE: Record<ProfileFocusKey, ServiceArgumentCategory> = {
+  servicos_empresas: "servicos_empresas",
+  fornecedor: "fornecimento",
+  representante: "representacao",
+  outro: "perfil_outro",
+};
 
 export interface ServiceArgumentProfile {
   category: ServiceArgumentCategory;
@@ -124,6 +137,21 @@ export function resolveServiceArgumentProfile(
 ): ServiceArgumentProfile {
   const s = (userServiceName || "").toLowerCase();
   const cityLabel = city && city.toLowerCase() !== "não informada" ? city : "sua cidade";
+
+  const profileKey = profileKeyFromFocus(userServiceName);
+  if (profileKey) {
+    const copy = PROFILE_FOCUS_COPY[profileKey];
+    const oQueFaco = copy.oQueFaco(niche, cityLabel);
+    return {
+      category: CATEGORY_BY_PROFILE[profileKey],
+      categoryLabel: copy.categoryLabel,
+      coreAngle: copy.angulo(niche, cityLabel),
+      consultativeValueLine: `${capitalizeFirst(oQueFaco)}.`,
+      directObjectiveLine: `${capitalizeFirst(oQueFaco)}. ${capitalizeFirst(copy.responsavel)} aí na empresa?`,
+      practicalExampleLine: copy.passos[1],
+      lowFrictionQuestion: copy.pergunta,
+    };
+  }
 
   if (s.includes("site") || s.includes("landing") || s.includes("web") || s.includes("página")) {
     return {
@@ -343,7 +371,10 @@ export function buildStructuredDiagnosis(
 
   // Ponto 3: Hipótese comercial apresentada como POSSIBILIDADE (não diagnóstico definitivo)
   const serviceLower = userServiceName.toLowerCase();
-  if (serviceLower.includes("trafego") || serviceLower.includes("tráfego") || serviceLower.includes("anúncio") || serviceLower.includes("anuncio")) {
+  const diagnosisProfileKey = profileKeyFromFocus(userServiceName);
+  if (diagnosisProfileKey) {
+    bullets.push(`Possibilidade comercial: ${PROFILE_FOCUS_COPY[diagnosisProfileKey].angulo(niche, city)}.`);
+  } else if (serviceLower.includes("trafego") || serviceLower.includes("tráfego") || serviceLower.includes("anúncio") || serviceLower.includes("anuncio")) {
     bullets.push(`Possibilidade comercial: avaliar se a empresa tem interesse em anúncios locais de busca e mapa em ${city}, caso queira atrair demanda ativa por ${niche} além de indicações.`);
   } else if (serviceLower.includes("social") || serviceLower.includes("instagram") || serviceLower.includes("conteudo") || serviceLower.includes("conteúdo")) {
     bullets.push(`Possibilidade comercial: avaliar se o negócio tem interesse em fortalecer a vitrine visual e o ritmo de postagens em ${city}, apresentando serviços e diferenciais para quem busca por ${niche}.`);
@@ -440,6 +471,66 @@ export function buildStructuredDiagnosis(
     diagnostico: bullets,
     compatibilidade,
     probabilidade: null, // NUNCA fallback artificial de 85%
+  };
+}
+
+type ProfileDayOverride = Partial<{
+  objetivo: string;
+  acao_sugerida: string;
+  explicacao_tarefa: string;
+  assunto_email: string;
+  defaultMessage: string;
+  objecao_provavel: string;
+  resposta_sugerida: string;
+  cta: string;
+}>;
+
+/** Textos dos 7 dias para quem não vende serviços digitais (fornecedor, representante etc.). */
+function buildProfileDayOverrides(
+  copy: (typeof PROFILE_FOCUS_COPY)[ProfileFocusKey],
+  companyName: string,
+  niche: string,
+  city: string,
+): Record<number, ProfileDayOverride> {
+  const oQueFaco = copy.oQueFaco(niche, city);
+  return {
+    1: {
+      objetivo: `Iniciar primeiro contato com a ${companyName} sobre ${copy.assunto} com mensagem direta e educada`,
+      explicacao_tarefa: "Envie uma mensagem curta, diga o que você oferece e pergunte quem é a pessoa certa.",
+      defaultMessage: `Oi, pessoal da ${companyName}! Tudo bem?\n\nLocalizei o contato de vocês pesquisando ${niche} em ${city}. ${capitalizeFirst(oQueFaco)}.\n\nUma pergunta rápida: ${copy.responsavel} aí na empresa?`,
+      resposta_sugerida: `${capitalizeFirst(oQueFaco)} e localizei o contato público da ${companyName} na pesquisa de ${city}.`,
+      cta: copy.pergunta,
+    },
+    2: {
+      objetivo: "Retomar o contato por outro canal com uma pergunta simples, sem fingir intimidade",
+      acao_sugerida: "Enviar Direct ou mensagem curta lembrando o que você oferece",
+      defaultMessage: `Oi, equipe da ${companyName}! Tudo bem?\n\nRetomando meu contato: ${oQueFaco}.\n\n${copy.pergunta}`,
+      cta: copy.pergunta,
+    },
+    3: {
+      objetivo: "Apresentar com clareza o que você oferece e por que procurou esta empresa",
+      acao_sugerida: "Enviar e-mail curto explicando o que você oferece para o segmento",
+      assunto_email: `Pergunta rápida - ${companyName}`,
+      defaultMessage: `Olá, equipe da ${companyName}!\n\nEntrei em contato recentemente porque ${oQueFaco}.\n\nA ideia é entender como vocês resolvem isso hoje e ver se faz sentido para vocês, sem compromisso.\n\nFaz sentido conversarmos 5 minutos sobre isso esta semana?`,
+      resposta_sugerida: "Os valores dependem do que vocês precisam. Minha ideia inicial é entender o cenário de vocês para passar condições certas.",
+    },
+    4: {
+      acao_sugerida: "Enviar pergunta simples sobre como a empresa resolve isso hoje",
+      defaultMessage: `Oi, ${companyName}! Tudo bem?\n\nSó retomando de forma prática: ${copy.retomada}\n\nSe não fizer sentido falar sobre isso agora, é só me avisar.`,
+    },
+    5: {
+      objetivo: "Explicar em 3 passos como você trabalha",
+      acao_sugerida: "Apresentar como você trabalha em 3 pontos curtos e objetivos",
+      assunto_email: `Como funciona - ${companyName}`,
+      defaultMessage: `Olá!\n\nPara ser bem direto sobre como trabalho com empresas de ${niche} em ${city}:\n\n1. ${copy.passos[0]}\n2. ${copy.passos[1]}\n3. ${copy.passos[2]}\n\n${copy.pergunta}`,
+      resposta_sugerida: "Sem problema! Se em algum momento quiserem comparar condições, fico à disposição.",
+    },
+    6: {
+      defaultMessage: `Oi, pessoal da ${companyName}! Só uma pergunta sincera sobre timing: faz sentido falarmos sobre ${copy.assunto} neste mês ou a prioridade de vocês agora é outra?\n\nPergunto apenas para não tomar o tempo de vocês caso o momento não seja esse.`,
+    },
+    7: {
+      defaultMessage: `Olá, ${companyName}! Vou encerrar meus contatos por aqui para não insistir na sua rotina.\n\nSe em algum momento fizer sentido conversar sobre ${copy.assunto}, meu contato fica à disposição.\n\nDesejo muito sucesso aos negócios de vocês em ${city}!`,
+    },
   };
 }
 
@@ -660,6 +751,14 @@ export function buildIntelligentPlan({
     },
   ];
 
+  // Perfis fora de serviços digitais: troca os textos de captação/marketing por textos do perfil.
+  const profileKey = profileKeyFromFocus(service);
+  if (profileKey) {
+    const overrides = buildProfileDayOverrides(PROFILE_FOCUS_COPY[profileKey], companyName, niche, city);
+    for (const blueprint of blueprints) Object.assign(blueprint, overrides[blueprint.dia] ?? {});
+  }
+  const serviceTopic = profileKey ? PROFILE_FOCUS_COPY[profileKey].assunto : service;
+
   // Adaptação dos dias conforme o estágio real do lead
   const adaptedDays: PlanoProspeccaoDia[] = blueprints.map((blueprint) => {
     const existingDay = basePlanRaw.find((d) => d.dia === blueprint.dia);
@@ -706,7 +805,7 @@ export function buildIntelligentPlan({
 
     // Caso de Empresa Já Respondeu
     if (historyStage === "empresa_respondeu" && isCurrentActiveDay) {
-      const replyAdaptedMsg = `Oi, pessoal da ${companyName}! Obrigado pelo retorno.\n\nPara eu ser bem objetivo e respeitar o tempo de vocês: hoje, quando pensam em ${service} aí em ${city}, qual é o principal desafio que gostariam de resolver primeiro?\n\nCom base nisso, já te digo na hora se o formato que estruturamos se encaixa no momento de vocês.`;
+      const replyAdaptedMsg = `Oi, pessoal da ${companyName}! Obrigado pelo retorno.\n\nPara eu ser bem objetivo e respeitar o tempo de vocês: hoje, quando pensam em ${serviceTopic} aí em ${city}, qual é o principal desafio que gostariam de resolver primeiro?\n\nCom base nisso, já te digo na hora se o formato que estruturamos se encaixa no momento de vocês.`;
       return {
         ...existingDay,
         dia: blueprint.dia,
@@ -726,7 +825,7 @@ export function buildIntelligentPlan({
 
     // Caso de Reunião Marcada
     if (historyStage === "reuniao_marcada" && isCurrentActiveDay) {
-      const meetingMsg = `Olá, ${companyName}! Confirmando nossa conversa sobre ${service} em ${city}. Já deixei separados os pontos principais para avaliarmos juntos de forma objetiva. Até já!`;
+      const meetingMsg = `Olá, ${companyName}! Confirmando nossa conversa sobre ${serviceTopic} em ${city}. Já deixei separados os pontos principais para avaliarmos juntos de forma objetiva. Até já!`;
       return {
         ...existingDay,
         dia: blueprint.dia,

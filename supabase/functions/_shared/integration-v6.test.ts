@@ -76,7 +76,7 @@ describe("perfil do assinante e pré-condições (antes de qualquer chamada)", (
     const caseF = cases.find((c) => c.id === "F")!;
     const blocked = evaluatePreconditions({ profile: caseF.seller, stage: "nao_contatado", existingPlan: null, replaceExisting: true });
     expect(blocked).toMatchObject({ code: "REFINE_PROFILE_REQUIRED", status: 422 });
-    expect(blocked && "missing" in blocked && blocked.missing).toEqual(["service_category", "service_offered", "offer_description"]);
+    expect(blocked && "missing" in blocked && blocked.missing).toEqual(["seller_type", "service_offered", "offer_description"]);
   });
 
   it("nenhum serviço é presumido (tráfego pago só se o assinante disser)", () => {

@@ -492,6 +492,7 @@ serve(async (req) => {
           adminUser.referred_by_email,
           adminUser.commercial_profile.service_offered,
           adminUser.commercial_profile.service_category_label,
+          adminUser.commercial_profile.seller_type_label,
         ].some((field) => String(field || "").toLowerCase().includes(query));
       })
       .filter((adminUser) => {

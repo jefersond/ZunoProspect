@@ -141,6 +141,9 @@ export const ProspeccaoForm = () => {
   const [currentStep, setCurrentStep] = useState(0);
   const [progressMessage, setProgressMessage] = useState("");
   const [lastSearchParams, setLastSearchParams] = useState<FormData | null>(null);
+  // Perfil do assinante: define o foco da busca (declarado antes dos efeitos que o usam).
+  const { profile: sellerProfile } = useSellerProfileState();
+  const [adminFocus, setAdminFocus] = useState<string>(FOLLOW_PROFILE_FOCUS);
   const [showRepeatButton, setShowRepeatButton] = useState(false);
   const [isIncremental, setIsIncremental] = useState(false);
   
@@ -428,8 +431,6 @@ export const ProspeccaoForm = () => {
   const canaisProspeccao = watch("canaisProspeccao");
   const quantidade = watch("quantidade");
   const nicho = watch("nicho") || "";
-  const { profile: sellerProfile } = useSellerProfileState();
-  const [adminFocus, setAdminFocus] = useState<string>(FOLLOW_PROFILE_FOCUS);
   const profileFocusSummary = searchFocusSummary(sellerProfile);
   const nicheSuggestions = nicheSuggestionsFor(sellerProfile, selectedCountry === "US" ? "US" : "BR");
   const resolveSearchFocus = () =>

@@ -365,6 +365,23 @@ export const analysisResponseSchema = {
   additionalProperties: false,
 } as const;
 
+/**
+ * Como adaptar o assunto da conversa ao perfil do assinante. Serviços digitais mantêm o texto
+ * de antes; os outros perfis não podem cair em assunto de marketing que o assinante não vende.
+ */
+export const SELLER_TYPE_PROMPT_GUIDANCE: Record<Exclude<SellerType, "">, string> = {
+  servicos_digitais:
+    "Adapte o assunto ao serviço de verdade (anúncios: buscas locais, divulgação de serviços ou produtos, agendamentos ou pedidos; redes sociais: apresentação dos produtos, conteúdo e comunicação; sites: apresentação dos serviços e facilidade de contato; automação/CRM: atendimento, organização de contatos, orçamentos e acompanhamento; outros serviços: interprete o que foi descrito). Não force o assunto para \"captação de clientes\".",
+  servicos_empresas:
+    "O assinante presta um serviço para empresas (ex.: contabilidade, limpeza, manutenção, segurança, consultoria). O assunto é a parte da rotina da empresa que esse serviço resolve, com as palavras da descrição dele; o próximo passo é entender como a empresa resolve isso hoje e quem decide a contratação. Não fale de marketing, anúncios, redes sociais, site ou \"captação de clientes\", a menos que isso esteja na descrição do serviço.",
+  fornecedor:
+    "O assinante é fornecedor ou distribuidor: vende produtos para a empresa usar ou revender. O assunto é abastecimento (o que a empresa provavelmente compra no segmento, entrega, pedido mínimo, forma de pagamento), sempre conforme a descrição dele; o próximo passo é falar com quem cuida das compras ou passar as condições. Não invente produto, preço, prazo, catálogo ou amostra que a descrição não mencione. Não fale de marketing, anúncios, redes sociais, site ou \"captação de clientes\".",
+  representante:
+    "O assinante é representante ou vendedor autônomo: oferece uma linha de produtos de terceiros. O assunto é como essa linha combina com o que a empresa vende ou usa; o próximo passo é falar com quem escolhe fornecedores, mostrar a linha ou combinar uma visita. Não invente marca, preço, condição, catálogo ou amostra que a descrição não mencione. Não fale de marketing, anúncios, redes sociais, site ou \"captação de clientes\".",
+  outro:
+    "Interprete o que o assinante descreveu e trate só desse assunto. Não puxe o assunto para marketing, anúncios, redes sociais, site ou \"captação de clientes\" se isso não estiver na descrição.",
+};
+
 export function buildAnalysisPrompt(
   facts: VerifiedFacts,
   profile: SellerProfile,
@@ -393,8 +410,8 @@ LEAD (fatos do cadastro público; nada mais foi verificado):
 ${JSON.stringify(facts)}
 
 COMO PENSAR
-${facts.foco_prospeccao ? `FOCO DA PROSPECÇÃO: O assinante selecionou o foco "${facts.foco_prospeccao}" para este lead. Se este foco for diferente da categoria de serviço do assinante, conecte como a oferta real do assinante viabiliza ou potencializa esse objetivo comercial (ex.: uma landing page rápida viabiliza o retorno de anúncios locais), sem inventar serviços que o assinante não realiza. Se não houver conexão viável, aponte a inconsistência no diagnóstico em vez de forçar uma oferta.\n` : ""}Uma mensagem só é boa se responder: quem está falando; qual serviço essa pessoa realmente oferece; por que procurou ESTA empresa; qual o assunto comercial concreto; qual o menor próximo passo razoável.
-Use o serviço e a descrição do assinante com as palavras dele. Adapte o assunto ao serviço de verdade (anúncios: buscas locais, divulgação de serviços ou produtos, agendamentos ou pedidos; redes sociais: apresentação dos produtos, conteúdo e comunicação; sites: apresentação dos serviços e facilidade de contato; automação/CRM: atendimento, organização de contatos, orçamentos e acompanhamento; outros serviços: interprete o que foi descrito). Não force o assunto para "captação de clientes".
+${facts.foco_prospeccao && (!sellerType || sellerType === "servicos_digitais") ? `FOCO DA PROSPECÇÃO: O assinante selecionou o foco "${facts.foco_prospeccao}" para este lead. Se este foco for diferente da categoria de serviço do assinante, conecte como a oferta real do assinante viabiliza ou potencializa esse objetivo comercial (ex.: uma landing page rápida viabiliza o retorno de anúncios locais), sem inventar serviços que o assinante não realiza. Se não houver conexão viável, aponte a inconsistência no diagnóstico em vez de forçar uma oferta.\n` : ""}Uma mensagem só é boa se responder: quem está falando; qual serviço essa pessoa realmente oferece; por que procurou ESTA empresa; qual o assunto comercial concreto; qual o menor próximo passo razoável.
+Use o serviço e a descrição do assinante com as palavras dele. ${SELLER_TYPE_PROMPT_GUIDANCE[sellerType || "servicos_digitais"]}
 ${options?.mode === "refine" ? `\nSOLICITAÇÃO DE REFINAMENTO DE COPY:
 O assinante já possui uma análise prévia e solicitou uma NOVA VERSÃO / REFINAMENTO das mensagens deste lead.
 - Gere uma copy de abertura (Dia 1) alternativa, curta (30 a 50 palavras), natural e conversacional para o canal prioritário disponível (${facts.canais_disponiveis.includes("whatsapp") ? "WhatsApp" : facts.canais_disponiveis[0] || "canal cadastrado"}).

@@ -1,4 +1,5 @@
 import type { LeadProspeccao } from "@/types/lead";
+import { PROFILE_FOCUS_COPY, capitalizeFirst, profileKeyFromFocus } from "@/lib/searchFocus";
 
 export type ProspectingChannel = "whatsapp" | "instagram" | "email";
 export type ProspectingTone = "natural" | "consultivo" | "direto";
@@ -188,6 +189,20 @@ export function generateSmartProspectingCopy({
       approach_angle,
       context,
       message: `${companyName}, tudo bem?\n\nVi que voces atuam com ${effectiveNiche}${cityText}. ${signalSentence}\n\nHoje voces ja tem um processo mais previsivel para gerar novas conversas comerciais ou isso ainda depende muito de indicacao e tentativa manual?\n\nPosso te mandar uma observacao objetiva sobre isso?`,
+    };
+  }
+
+  // Perfis fora de serviços digitais: sem falar de site, Instagram ou captação de clientes.
+  const profileKey = profileKeyFromFocus(effectiveFocus);
+  if (profileKey) {
+    const copy = PROFILE_FOCUS_COPY[profileKey];
+    const oQueFaco = copy.oQueFaco(effectiveNiche, effectiveCity || "sua cidade");
+    return {
+      approach_angle,
+      context,
+      message: channel === "email"
+        ? `Assunto: Pergunta rápida - ${companyName}\n\n${companyName}, tudo bem?\n\n${capitalizeFirst(oQueFaco)}.\n\n${copy.pergunta}`
+        : `${companyName}, tudo bem?\n\nVi que vocês atuam com ${effectiveNiche}${cityText}. ${capitalizeFirst(oQueFaco)}.\n\n${copy.pergunta}`,
     };
   }
 
